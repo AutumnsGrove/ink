@@ -2016,4 +2016,5 @@ strange. The two browse views stay; the flat tab becomes Recents.
   note is tombstoned, renamed (only opens are logged) or `_ink/` is hidden.
 - **Tag drill-down lives in the Tags tab:** tapping a tag lists that tag's notes in place with the
   Showing #tag / Clear header (previously it switched to the Notes tab); `selectTag` stays on Tags.
-- **e2e** opens notes through Search now (`openNote` helper), since the flat list it clicked is gone.
+- **e2e** opens notes through the quick switcher now (`openNote` helper), since the flat list it clicked is
+  gone; Search would sit on the swipe-back stack between two notes.

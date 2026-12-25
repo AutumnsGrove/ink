@@ -9,7 +9,7 @@ import {
   syntheticTitle,
 } from './helpers';
 
-/** Starts a new note through the capture sheet and opens it from the note list. */
+/** Starts a new note through the capture sheet and opens it through the quick switcher. */
 async function newNote(page: Page): Promise<void> {
   await page.locator('nav[aria-label="Main"] button[aria-label="Capture"]:visible').click();
   const sheet = page.getByRole('dialog', { name: 'Quick capture' });
@@ -17,10 +17,13 @@ async function newNote(page: Page): Promise<void> {
   await sheet.getByRole('textbox', { name: 'What do you want to capture?' }).fill('Untitled');
   await afterPush(page, () => sheet.getByRole('button', { name: 'Save' }).click());
   await expect(sheet).toBeHidden();
-  await page.locator('button[aria-label="Notes"]:visible').first().click();
-  await page
-    .getByRole('tabpanel')
-    .getByRole('button', { name: /^Untitled/ })
+  await page.getByRole('button', { name: 'Open the command palette' }).click();
+  const box = page.getByRole('dialog').getByRole('combobox');
+  await box.fill('Untitled');
+  const switcher = page.getByRole('dialog', { name: 'Quick switcher' });
+  await expect(switcher).toBeVisible();
+  await switcher
+    .getByRole('option', { name: /^Untitled/ })
     .first()
     .click();
   await expect(page.getByRole('heading', { level: 1, name: /^Untitled( \d+)?$/ })).toBeVisible();
@@ -34,17 +37,6 @@ async function renameOpenNote(page: Page, to: string): Promise<void> {
   await input.fill(to);
   await afterPush(page, () => input.press('Enter'));
   await expect(page.getByRole('heading', { level: 1, name: to })).toBeVisible();
-}
-
-/** Opens a note from the note list by its title. */
-async function openFromList(page: Page, title: string): Promise<void> {
-  await page.locator('button[aria-label="Notes"]:visible').first().click();
-  await page
-    .getByRole('tabpanel')
-    .getByRole('button', { name: new RegExp(`^${title}\\b`) })
-    .first()
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 }
 
 /** Deletes the open note through the menu and dialog, leaving no live fixture behind for later specs. */
@@ -74,13 +66,9 @@ test.describe('the note menu', () => {
       await page.keyboard.type('See [[Alpha note]] and [[alpha note|the alpha]].');
     });
 
-    // Open the target note through the note list and rename it via the title.
-    await page.locator('button[aria-label="Notes"]:visible').first().click();
-    await page
-      .getByRole('tabpanel')
-      .getByRole('button', { name: /Alpha note/ })
-      .click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Alpha note' })).toBeVisible();
+    // Open the target note and rename it via the title.
+    await openNote(page, 'Alpha note');
+    await expect(page.getByRole('heading', { level: 1, name: 'Gamma note' })).toHaveCount(0);
     await renameOpenNote(page, 'Gamma note');
     // Backlinks reload after the move is pushed, not from a server that has not seen it yet.
     await expect(page.getByRole('button', { name: /1 backlink/ })).toBeVisible();
@@ -94,25 +82,24 @@ test.describe('the note menu', () => {
       })
       .toContain('See [[Gamma note]] and [[Gamma note|the alpha]].');
 
-    // The old path is gone on the server and the note list follows the new title.
+    // The old path is gone on the server and the device index follows the new title.
     await expect
       .poll(async () => (await request.get('/api/notes/Inbox/Alpha%20note.md')).status())
       .toBe(404);
-    await page.locator('button[aria-label="Notes"]:visible').first().click();
-    await expect(
-      page.getByRole('tabpanel').getByRole('button', { name: /Gamma note/ }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('tabpanel').getByRole('button', { name: /Alpha note/ }),
-    ).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open the command palette' }).click();
+    const box = page.getByRole('dialog').getByRole('combobox');
+    await box.fill('Gamma note');
+    const switcher = page.getByRole('dialog', { name: 'Quick switcher' });
+    await expect(switcher.getByRole('option', { name: /Gamma note/ })).toBeVisible();
+    await box.fill('Alpha note');
+    await expect(switcher.getByText(/No note or command matches/)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(switcher).toBeHidden();
 
     // Leave the vault as the shared fixtures had it for the specs that run after this one.
-    await page
-      .getByRole('tabpanel')
-      .getByRole('button', { name: /Gamma note/ })
-      .click();
+    await openNote(page, 'Gamma note');
     await deleteOpenNote(page);
-    await openFromList(page, 'Beta note');
+    await openNote(page, 'Beta note');
     await deleteOpenNote(page);
   });
 
@@ -182,7 +169,7 @@ test.describe('the note menu', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Other note' })).toBeVisible();
 
     await deleteOpenNote(page);
-    await openFromList(page, 'case note');
+    await openNote(page, 'case note');
     await deleteOpenNote(page);
   });
 

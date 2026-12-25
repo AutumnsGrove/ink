@@ -34,17 +34,24 @@ export function navButton(page: Page, name: string) {
 }
 
 /**
- * Opens a note by title through Search (D104: the drawer's flat all-notes list became Recents, so the
- * helper no longer picks from it). Works on both layouts and leaves any drawer left open alone.
+ * Opens a note by title through the quick switcher: D104 turned the drawer's flat all-notes list into
+ * Recents, and the switcher leaves the back stack as notes only (Search would sit between two notes).
  */
 export async function openNote(page: Page, title: string): Promise<void> {
   await expect(page.locator('nav[aria-label="Main"] button:visible').first()).toBeVisible();
-  await goTo(page, 'Search');
-  await page.getByRole('textbox', { name: 'Search notes' }).fill(title);
-  await page
-    .getByRole('button', { name: new RegExp(title) })
+  await page.getByRole('button', { name: 'Open the command palette' }).click();
+  // The pull-handle opens the box in command mode with a `>` already typed; clearing it turns the same
+  // box into the quick switcher (D27).
+  const box = page.getByRole('dialog').getByRole('combobox');
+  await expect(box).toBeVisible();
+  await box.fill(title);
+  const switcher = page.getByRole('dialog', { name: 'Quick switcher' });
+  await expect(switcher).toBeVisible();
+  await switcher
+    .getByRole('option', { name: new RegExp(title) })
     .first()
     .click();
+  await expect(switcher).toBeHidden();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 }
 
