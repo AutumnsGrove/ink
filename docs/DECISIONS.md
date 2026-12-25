@@ -1997,3 +1997,23 @@ flat, indented rows and its own-notes-only count.
   the capture sheet in that exact folder path.
 - **Root stays separate.** A real folder named `(top level)` is still its own row apart from the vault root,
   keyed by the real path as D96 settled.
+
+## D104 — The Notes panel's flat list becomes Recents (D103 follow-up)
+
+Settled 2026-12-25 from her note on the Notes panel (qa round 32): of the three tabs — Notes (a flat list
+of every note), Folders and Tags — the flat list "just shows a little bit of everything in a row" and felt
+strange. The two browse views stay; the flat tab becomes Recents.
+
+- **Tabs:** Recents, Folders, Tags; Recents is the default view. Folders stays the top-level tree until a
+  folder opens (D96, D103); Tags stays the tag list with counts.
+- **Recents is device-local opening history.** A note is logged when it opens (`openNote`), newest first,
+  never repeating a path; stored per device in `localStorage` under `ink-note-recents` (never the vault,
+  like the palette's pins and recents, D98), the last 200 entries kept and older ones dropped.
+- **Fifteen at a time:** 15 rows, then "Show 15 more" while anything remains; a fresh drawer starts at 15.
+  Her steer: "maybe we just show like 15 and have it paginated or something?"
+- **Rows** show the title, the folder and a quiet relative age ("just now", "5m ago", "yesterday",
+  "4d ago", then the open date), from an injected clock so tests never read the wall clock. A recent whose
+  note is tombstoned, renamed (only opens are logged) or `_ink/` is hidden.
+- **Tag drill-down lives in the Tags tab:** tapping a tag lists that tag's notes in place with the
+  Showing #tag / Clear header (previously it switched to the Notes tab); `selectTag` stays on Tags.
+- **e2e** opens notes through Search now (`openNote` helper), since the flat list it clicked is gone.

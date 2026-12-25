@@ -274,7 +274,7 @@ test.describe('links, the picker, transclusion and tags (S5)', () => {
     ]);
   });
 
-  test('clicking a tag filters the Notes list and Clear brings every note back', async ({
+  test('clicking a tag lists its notes in the Tags tab and Clear brings the tags back', async ({
     page,
   }) => {
     await openApp(page);
@@ -283,16 +283,13 @@ test.describe('links, the picker, transclusion and tags (S5)', () => {
     const panel = page.getByRole('complementary', { name: 'Note list' });
     await panel.getByRole('tab', { name: 'Tags' }).click();
     await panel.getByRole('button', { name: /#writing/ }).click();
-    await expect(panel.getByRole('tab', { name: 'Notes' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(panel.getByRole('tab', { name: 'Tags' })).toHaveAttribute('aria-selected', 'true');
     await expect(panel.getByText('Showing #writing')).toBeVisible();
     await expect(panel.getByRole('button', { name: /Slow software/ })).toBeVisible();
     await expect(panel.getByRole('button', { name: /Garden of small tools/ })).toHaveCount(0);
     await panel.getByRole('button', { name: 'Clear' }).click();
     await expect(panel.getByText('Showing #writing')).toHaveCount(0);
-    await expect(panel.getByRole('button', { name: /Garden of small tools/ })).toBeVisible();
+    await expect(panel.getByRole('button', { name: /#writing/ })).toBeVisible();
   });
 
   test('offline: the picker still finds local notes and creates one into the outbox', async ({

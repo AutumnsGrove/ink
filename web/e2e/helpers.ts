@@ -33,11 +33,15 @@ export function navButton(page: Page, name: string) {
     .or(page.locator(`nav[aria-label="Main"] button[aria-label="${name}"]:visible`));
 }
 
-/** Opens the note list slide-over and picks a note by its title. */
+/**
+ * Opens a note by title through Search (D104: the drawer's flat all-notes list became Recents, so the
+ * helper no longer picks from it). Works on both layouts and leaves any drawer left open alone.
+ */
 export async function openNote(page: Page, title: string): Promise<void> {
-  await page.locator('nav[aria-label="Main"] button[aria-label="Notes"]:visible').click();
+  await expect(page.locator('nav[aria-label="Main"] button:visible').first()).toBeVisible();
+  await goTo(page, 'Search');
+  await page.getByRole('textbox', { name: 'Search notes' }).fill(title);
   await page
-    .getByRole('tabpanel')
     .getByRole('button', { name: new RegExp(title) })
     .first()
     .click();
