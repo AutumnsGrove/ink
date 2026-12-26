@@ -9,6 +9,7 @@
   import DailyScreen from './DailyScreen.svelte';
   import Drawer from './Drawer.svelte';
   import FirstSyncScreen from './FirstSyncScreen.svelte';
+  import GraphScreen from './GraphScreen.svelte';
   import HistoryScreen from './HistoryScreen.svelte';
   import More from './More.svelte';
   import NoteColumn from './NoteColumn.svelte';
@@ -29,10 +30,6 @@
     literature: {
       title: 'Literature',
       body: 'Literature arrives later: a shelf of what you read and listened to.',
-    },
-    graph: {
-      title: 'Graph',
-      body: 'The graph arrives later: notes and how they connect.',
     },
   };
 
@@ -160,6 +157,8 @@
         <More {session} />
       {:else if session.screen === 'search'}
         <SearchScreen {session} />
+      {:else if session.screen === 'graph'}
+        <GraphScreen {session} />
       {:else if session.screen === 'daily'}
         <DailyScreen {session} />
       {:else if session.screen === 'inbox'}

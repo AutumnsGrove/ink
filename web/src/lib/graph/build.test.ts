@@ -106,7 +106,11 @@ describe('buildGraph', () => {
   it('bad: a bare name that resolves to an attachment is not a note edge', () => {
     // The resolver sees attachments too, as the server's does: the embed resolves to the image, not a note.
     const notes = [note('A.md', '![[shot.png]]'), note('Notes/Link playground.md', '')];
-    const g = buildGraph(notes, [index('A.md', ['shot.png'])], [attachment('attachments/shot.png')]);
+    const g = buildGraph(
+      notes,
+      [index('A.md', ['shot.png'])],
+      [attachment('attachments/shot.png')],
+    );
     expect(g.links).toEqual([]);
   });
 

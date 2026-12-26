@@ -85,6 +85,8 @@ import {
   type PaletteSection,
 } from './commands';
 import { DeviceSearchIndex, parseQuery, plainText, type SearchHit } from './search';
+import { appendLink } from '../graph/accept';
+import { buildGraph, EMPTY_GRAPH, type Graph } from '../graph/build';
 import { switcherNotes as rankSwitcherNotes, type SwitcherNote } from './switcher';
 import { describeSyncFailure } from './syncstatus';
 import { canAutoUpdate, claimAutoUpdate, stillSafeToReload } from './updates';
@@ -314,6 +316,8 @@ export class InkSession {
   private searchIndexed = new SvelteMap<string, string>();
   /** Bumped whenever the index changes, so anything reading results reactively re-reads them. */
   searchEpoch = $state(0);
+  /** Bumped whenever the replica's notes or links change, so the Graph screen re-reads them (D107). */
+  graphEpoch = $state(0);
   /** The Search screen's box text and the Folder and Tag chips. */
   searchBox = $state('');
   searchFolder = $state<string | null>(null);
@@ -828,6 +832,7 @@ export class InkSession {
       });
       this.linkIndexSynced = true;
       await this.loadAliasesFromReplica();
+      this.graphEpoch++;
     } catch {
       // offline or the server is down: the replica's index stays what this device has
     }
@@ -901,6 +906,7 @@ export class InkSession {
     this.firstSync.total = live.length;
     this.firstSync.needed = neededPaths.length;
     this.firstSync.held = neededPaths.filter((p) => heldPaths.includes(p)).length;
+    this.graphEpoch++;
   }
 
   /** Push what is waiting and pull what is new; never throws at the UI. */
@@ -1427,6 +1433,7 @@ export class InkSession {
     void this.refreshOutbox();
     // A local write is searchable at once, before it syncs (S6b done-when).
     void this.refreshSearchIndex();
+    this.graphEpoch++;
   }
 
   // --- search, the quick switcher and the command palette (S6b, D98) -----------------------------------
@@ -1516,6 +1523,47 @@ export class InkSession {
     } catch {
       return [];
     }
+  }
+
+  /** The Graph screen's graph, built on this device from the replica so it works offline (S7, D107). */
+  async graphFromReplica(): Promise<Graph> {
+    const replica = this.replica;
+    if (!replica) return EMPTY_GRAPH;
+    try {
+      const data = await replica.read(async (tx) => ({
+        notes: await tx.allNotes(),
+        index: await tx.allLinkIndex(),
+        attachments: await tx.allAttachments(),
+      }));
+      return buildGraph(data.notes, data.index, data.attachments);
+    } catch {
+      return EMPTY_GRAPH;
+    }
+  }
+
+  /**
+   * One tap on a graph suggestion (S7, D107): appends `[[Target]]` as its own line at the end of the note
+   * through the ordinary edit path, so it is one new version and undoable in history. Returns an error
+   * string for the toast, or null when saved.
+   */
+  async addLinkFromGraph(sourcePath: string, targetPath: string): Promise<string | null> {
+    if (!this.client) return 'This browser cannot save yet.';
+    await this.flushSave();
+    const existing = await this.loadNoteIntoReplica(sourcePath);
+    if (existing === null) return 'That note is not on this device yet.';
+    const next = appendLink(existing, titleOf(targetPath));
+    if (next === null) return 'That title cannot be a wikilink.';
+    try {
+      await this.client.update(sourcePath, next);
+    } catch {
+      return 'That link could not be added.';
+    }
+    if (this.currentPath === sourcePath && this.content === this.savedContent) {
+      await this.reloadFromReplica();
+    }
+    this.toast = { message: `Added [[${titleOf(targetPath)}]] to the note` };
+    this.pushSoon();
+    return null;
   }
 
   /** The Search screen's hits for the box text and chips, searched on this device (G1). */

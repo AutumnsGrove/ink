@@ -59,7 +59,8 @@ export function buildGraph(
 
   // The resolver sees every live file, notes and attachments, exactly as the device link index does.
   const files: LinkFile[] = [];
-  for (const n of nodes) files.push({ path: n.path, kind: 'note', aliases: byPath.get(n.path)?.aliases ?? [] });
+  for (const n of nodes)
+    files.push({ path: n.path, kind: 'note', aliases: byPath.get(n.path)?.aliases ?? [] });
   for (const a of attachments) if (!a.deleted) files.push({ path: a.path, kind: 'attachment' });
   const resolver = createLinkResolver(files);
 
@@ -88,13 +89,17 @@ export function buildGraph(
     out[n.path].sort();
     inn[n.path].sort();
   }
-  links.sort((a, b) => (a.source === b.source ? (a.target < b.target ? -1 : 1) : a.source < b.source ? -1 : 1));
+  links.sort((a, b) =>
+    a.source === b.source ? (a.target < b.target ? -1 : 1) : a.source < b.source ? -1 : 1,
+  );
   return { nodes, links, out, inn };
 }
 
 /** Notes with no link either way (the Orphans toggle rings these). */
 export function orphans(graph: Graph): string[] {
-  return graph.nodes.filter((n) => graph.out[n.path].length === 0 && graph.inn[n.path].length === 0).map((n) => n.path);
+  return graph.nodes
+    .filter((n) => graph.out[n.path].length === 0 && graph.inn[n.path].length === 0)
+    .map((n) => n.path);
 }
 
 /** The anchor's neighbourhood: the note, the notes one hop from it, and the links among them (D107). */
