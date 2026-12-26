@@ -39,14 +39,12 @@ export function navButton(page: Page, name: string) {
  */
 export async function openNote(page: Page, title: string): Promise<void> {
   await expect(page.locator('nav[aria-label="Main"] button:visible').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Open the command palette' }).click();
-  // The pull-handle opens the box in command mode with a `>` already typed; clearing it turns the same
-  // box into the quick switcher (D27).
-  const box = page.getByRole('dialog').getByRole('combobox');
-  await expect(box).toBeVisible();
-  await box.fill(title);
+  // Control/Cmd+K opens the box in note mode on both layouts (the pull-handle is phone-only and opens
+  // it in command mode); no leading `>` means notes first.
+  await page.keyboard.press('Control+k');
   const switcher = page.getByRole('dialog', { name: 'Quick switcher' });
   await expect(switcher).toBeVisible();
+  await switcher.getByRole('combobox').fill(title);
   await switcher
     .getByRole('option', { name: new RegExp(title) })
     .first()

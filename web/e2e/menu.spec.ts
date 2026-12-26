@@ -17,11 +17,10 @@ async function newNote(page: Page): Promise<void> {
   await sheet.getByRole('textbox', { name: 'What do you want to capture?' }).fill('Untitled');
   await afterPush(page, () => sheet.getByRole('button', { name: 'Save' }).click());
   await expect(sheet).toBeHidden();
-  await page.getByRole('button', { name: 'Open the command palette' }).click();
-  const box = page.getByRole('dialog').getByRole('combobox');
-  await box.fill('Untitled');
+  await page.keyboard.press('Control+k');
   const switcher = page.getByRole('dialog', { name: 'Quick switcher' });
   await expect(switcher).toBeVisible();
+  await switcher.getByRole('combobox').fill('Untitled');
   await switcher
     .getByRole('option', { name: /^Untitled/ })
     .first()
@@ -86,12 +85,12 @@ test.describe('the note menu', () => {
     await expect
       .poll(async () => (await request.get('/api/notes/Inbox/Alpha%20note.md')).status())
       .toBe(404);
-    await page.getByRole('button', { name: 'Open the command palette' }).click();
-    const box = page.getByRole('dialog').getByRole('combobox');
-    await box.fill('Gamma note');
+    await page.keyboard.press('Control+k');
     const switcher = page.getByRole('dialog', { name: 'Quick switcher' });
+    await expect(switcher).toBeVisible();
+    await switcher.getByRole('combobox').fill('Gamma note');
     await expect(switcher.getByRole('option', { name: /Gamma note/ })).toBeVisible();
-    await box.fill('Alpha note');
+    await switcher.getByRole('combobox').fill('Alpha note');
     await expect(switcher.getByText(/No note or command matches/)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(switcher).toBeHidden();
