@@ -85,7 +85,7 @@ import {
   type PaletteSection,
 } from './commands';
 import { DeviceSearchIndex, parseQuery, plainText, type SearchHit } from './search';
-import { appendLink } from '../graph/accept';
+import { appendLink, linkTargetFor } from '../graph/accept';
 import { buildGraph, EMPTY_GRAPH, type Graph } from '../graph/build';
 import { switcherNotes as rankSwitcherNotes, type SwitcherNote } from './switcher';
 import { describeSyncFailure } from './syncstatus';
@@ -1541,18 +1541,42 @@ export class InkSession {
     }
   }
 
+  /** The live files as the link resolver sees them (notes with their aliases, attachments), from the replica. */
+  private async replicaFiles(): Promise<LinkFile[]> {
+    const replica = this.replica;
+    if (!replica) return [];
+    const data = await replica.read(async (tx) => ({
+      notes: await tx.allNotes(),
+      index: await tx.allLinkIndex(),
+      attachments: await tx.allAttachments(),
+    }));
+    const aliases = new SvelteMap(data.index.map((r) => [r.path, r.aliases ?? []]));
+    const files: LinkFile[] = [];
+    for (const n of data.notes) {
+      if (n.deleted) continue;
+      files.push({ path: n.path, kind: 'note', aliases: aliases.get(n.path) ?? [] });
+    }
+    for (const a of data.attachments)
+      if (!a.deleted) files.push({ path: a.path, kind: 'attachment' });
+    return files;
+  }
+
   /**
-   * One tap on a graph suggestion (S7, D107): appends `[[Target]]` as its own line at the end of the note
-   * through the ordinary edit path, so it is one new version and undoable in history. Returns an error
-   * string for the toast, or null when saved.
+   * One tap on a graph suggestion (S7, D107): appends a wikilink to the target note as its own line at
+   * the end through the ordinary edit path, so it is one new version and undoable in history. The link is
+   * written in the form that resolves back to that note from this one (bare title when unique, else the
+   * vault path) and refused when no form does (pi-review on #56). Returns an error string for the toast,
+   * or null when saved.
    */
   async addLinkFromGraph(sourcePath: string, targetPath: string): Promise<string | null> {
     if (!this.client) return 'This browser cannot save yet.';
     await this.flushSave();
     const existing = await this.loadNoteIntoReplica(sourcePath);
     if (existing === null) return 'That note is not on this device yet.';
-    const next = appendLink(existing, titleOf(targetPath));
-    if (next === null) return 'That title cannot be a wikilink.';
+    const raw = linkTargetFor(sourcePath, targetPath, await this.replicaFiles());
+    if (raw === null) return 'That note cannot be linked by name.';
+    const next = appendLink(existing, raw);
+    if (next === null) return 'That note cannot be linked by name.';
     try {
       await this.client.update(sourcePath, next);
     } catch {
@@ -1561,7 +1585,7 @@ export class InkSession {
     if (this.currentPath === sourcePath && this.content === this.savedContent) {
       await this.reloadFromReplica();
     }
-    this.toast = { message: `Added [[${titleOf(targetPath)}]] to the note` };
+    this.toast = { message: `Added [[${raw}]] to the note` };
     this.pushSoon();
     return null;
   }
