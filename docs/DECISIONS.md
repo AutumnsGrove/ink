@@ -2116,9 +2116,12 @@ counted first (1,200 notes, 2,147 resolved links, 468 notes with no links at all
 - **Click selects, the card opens.** The mockup says "click for a card" with Open note in it; BUILD's
   "click-to-open" loses to the UI spec. The card shows title, folder, tags when held, links out and in,
   and the actions Open note, Show 1 hop, Close.
-- **The server's graph leaves `_ink/` out too** (pi-review on #56): `store.Graph` now filters the app
-  folder the way `ListNotes` and search already do, so `GET /api/graph` and the device's graph name the
-  same notes on a vault that has saved daily settings.
+- **The server's graph leaves `_ink/` out too, and draws the same edges** (pi-review on #56):
+  `store.Graph` filters the app folder the way `ListNotes` and search already do, drops self-links (a
+  note linking its own title), and both sides resolve bare names over the same file set — the device
+  builds its resolver from every live note (including `_ink/` files, so a bare name lands where the
+  server's resolver sends it) and only then drops `_ink/` nodes and edges. `GET /api/graph` and the
+  device graph name the same notes and the same edges on a vault that has saved daily settings.
 - **The canvas is one labelled image, the List view is the accessible path.** One focusable element per
   node in 1,200 would be no use to anyone: the SVG carries `role="img"` and a summary label, and the List
   view (Note, Folder, Out, In) is the keyboard and screen-reader equivalent (BUILD's accessible list

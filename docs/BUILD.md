@@ -783,7 +783,9 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   matches `GET /api/graph` for the same vault, 1-hop local and a note with no links, filter and folder
   toggles, orphan ring, suggestion → one-tap link reaching the server); axe on the canvas, the card and
   the list view; walker green. `/api/graph` stays the server shape (its test from S3 stands) and now
-  leaves `_ink/` out like the device graph (pi-review on #56, `TestGraphHidesTheAppFolder`).
+  leaves `_ink/` out and drops self-links like the device graph (`TestGraphHidesTheAppFolder`,
+  `TestGraphDropsSelfLinks`, `TestGraphResolvesLikeTheDevice`); both resolvers see the same files, so a
+  bare name shadowed by an `_ink/` file resolves the same way on each side (pi-review on #56).
 
 ### S3c — Attachments pass
 
