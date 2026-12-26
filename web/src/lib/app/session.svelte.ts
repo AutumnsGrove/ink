@@ -322,7 +322,7 @@ export class InkSession {
   overlay = $state<'switcher' | 'palette' | null>(null);
   palettePins = $state<string[]>([]);
   paletteRecents = $state<string[]>([]);
-  /** The Notes panel's Recents tab: notes opened on this device, newest first (D104). */
+  /** The Notes panel's Recents tab: notes opened on this device, newest first (D105). */
   noteRecents = $state<NoteRecent[]>([]);
 
   // --- capture, daily notes and the slip box (D42, D74, D75) -------------------------------------------
@@ -1290,7 +1290,7 @@ export class InkSession {
     return { path, title: titleOf(path), content };
   }
 
-  /** Filters the Tags tab's list to one tag; selecting the same tag again clears it (D89, D104). */
+  /** Filters the Tags tab's list to one tag; selecting the same tag again clears it (D89, D105). */
   selectTag(tag: string): void {
     const next = tag.toLowerCase();
     this.tagFilter = this.tagFilter === next ? null : next;

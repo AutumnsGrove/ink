@@ -34,7 +34,7 @@ export function navButton(page: Page, name: string) {
 }
 
 /**
- * Opens a note by title through the quick switcher: D104 turned the drawer's flat all-notes list into
+ * Opens a note by title through the quick switcher: D105 turned the drawer's flat all-notes list into
  * Recents, and the switcher leaves the back stack as notes only (Search would sit between two notes).
  */
 export async function openNote(page: Page, title: string): Promise<void> {

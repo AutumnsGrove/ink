@@ -35,7 +35,7 @@ async function pushNotes(request: APIRequestContext, page: Page, paths: string[]
   if (!res.ok()) throw new Error(`push failed: ${res.status()} ${await res.text()}`);
 }
 
-test.describe('the Recents tab (D104)', () => {
+test.describe('the Recents tab (D105)', () => {
   test('lists opened notes newest first with an age and opens one', async ({ page }) => {
     await openApp(page);
     await openNote(page, 'Slow software');

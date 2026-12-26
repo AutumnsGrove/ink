@@ -18,7 +18,7 @@
 
   const folders = $derived(folderTree(session.notes));
 
-  /** Notes opened on this device, newest first, kept to live notes only (D104). */
+  /** Notes opened on this device, newest first, kept to live notes only (D105). */
   const recents = $derived(liveRecents(session.noteRecents, session.notes));
   /** How many Recents rows show; "Show 15 more" grows it, and a fresh drawer starts at 15. */
   let recentsShown = $state(RECENTS_PAGE);

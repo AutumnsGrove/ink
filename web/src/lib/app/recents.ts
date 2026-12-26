@@ -1,5 +1,5 @@
 /**
- * The Notes panel's Recents tab (D104): the notes opened most recently on this device, newest first.
+ * The Notes panel's Recents tab (D105): the notes opened most recently on this device, newest first.
  * Per device in storage, never in the vault (like the palette's pins and recents, D98), shown fifteen
  * at a time with a "Show 15 more" button.
  */

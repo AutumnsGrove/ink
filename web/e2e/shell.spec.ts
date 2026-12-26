@@ -160,7 +160,7 @@ test.describe('the shell', () => {
     await expect(panel).toBeVisible();
     await expect(panel.getByRole('region', { name: 'Bookmarks' })).toBeVisible();
     await expect(panel.getByRole('tab')).toHaveText(['Recents', 'Folders', 'Tags']);
-    // Recents is the default view: the notes opened on this device, newest first (D104).
+    // Recents is the default view: the notes opened on this device, newest first (D105).
     await expect(panel.getByRole('tab', { name: 'Recents' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -376,7 +376,7 @@ test.describe('the shell', () => {
     await expect
       .poll(async () => noteContent(request, `Inbox/${title}.md`))
       .toContain('A brand new synthetic note.');
-    // A captured note is not opened, so Recents does not list it (D104); the Folders tree does.
+    // A captured note is not opened, so Recents does not list it (D105); the Folders tree does.
     await page.locator('button[aria-label="Notes"]:visible').first().click();
     const panel = page.getByRole('complementary', { name: 'Note list' });
     await panel.getByRole('tab', { name: 'Folders' }).click();

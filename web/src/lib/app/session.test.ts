@@ -293,7 +293,7 @@ describe('dangling wikilinks and the picker (D88, D89)', () => {
     expect(tags.map((t) => t.insert)).toContain('writing');
   });
 
-  it('records opened notes for the Recents tab per device in storage (D104)', async () => {
+  it('records opened notes for the Recents tab per device in storage (D105)', async () => {
     localStorage.removeItem('ink-note-recents');
     const { session, inner, client } = await wikiSession('recents-note');
     await client.create('Projects/First.md', 'One\n');

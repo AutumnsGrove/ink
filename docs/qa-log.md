@@ -745,7 +745,24 @@ answered):
 
 → D101 landed on the box; deployed `r286.d24f368`.
 
-## Round 32 — 2026-12-25 — the Notes panel's flat tab
+## Round 32 — 2026-12-26 — the Mac mirror for the camera transcripts
+
+Asked via the qna tool right away after her request for a temporary Mac menu-bar app that mirrors ink into
+a folder on the filesystem (so CameraSync's journal transcripts upload themselves):
+
+- **Folder:** "~/InkVault" (user note: "configurable, right now it will be option 1") — a fresh mirror
+  folder, with CameraSync's `journal_base_dir` repointed to `~/InkVault/Journal`.
+- **Direction:** "Two-way mirror" — downloads server changes and uploads local edits/new files; on a real
+  conflict keep both (server head at the path, local words saved beside it as a conflict copy).
+- **Attachments:** "Notes only" — just the `.md` files for now.
+- **Menu bar look:** "Icon + status text" — short live status beside the icon, menu with Sync now, Open
+  folder, Pause, Start at login, Quit.
+- **Where the code lives:** "In the ink repo" — new branch, Go sync agent + Swift menu-bar wrapper, tests,
+  decision and PR; the early D36 agent.
+
+→ D104.
+
+## Round 33 — 2026-12-25 — the Notes panel's flat tab
 
 Seen in the sidebar and said directly:
 
@@ -756,4 +773,4 @@ Asked which tab it was via the qna tool (previews of all three): "Notes (flat li
 should be instead: "Flat tab becomes Recents", with the note: "maybe we just show like 15 and have it
 paginated or something?"
 
-→ D104: Recents / Folders / Tags, Recents device-local and paginated 15 at a time; tag drill-down in Tags.
+→ D105: Recents / Folders / Tags, Recents device-local and paginated 15 at a time; tag drill-down in Tags.
