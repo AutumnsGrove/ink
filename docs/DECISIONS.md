@@ -2065,3 +2065,46 @@ room than she wanted, and she asked for "a little stencil art icon of our inky l
   `mark@3x.png` in `Contents/Resources` at 1x/2x/3x pixel sizes so the SVG stays the one source, the way
   the web icons work.
 - Supersedes the "icon plus short status text" clause of D104.
+
+## D107 — The S7 graph: built on the device, full folder paths, suggestions for the selected note
+
+Settled 2026-12-26 from her answers (qa round 35) after the mockup and plan review, with the real vault
+counted first (1,200 notes, 2,147 resolved links, 468 notes with no links at all).
+
+- **The mockup is the look** (`mockups/index.html`, Graph screen, her "Approved as drawn"): the side panel
+  (scope, folder legend, Help me connect, Display), the zoomable SVG canvas with a card, the List view and
+  the one-note state.
+- **Built on the device from the replica.** `web/src/lib/graph` builds nodes and edges from the replica's
+  link index and `createLinkResolver` — the same source and the same resolution the backlinks use (D89) —
+  so the graph works offline and lets notes stay on the device. `GET /api/graph` remains the server's
+  shape (already pinned by its test); a parity test checks the device edges for the same vault.
+- **The layout is d3-force, once, deterministically** (`d3-force` 3.0.1 + `@types/d3-force`, with
+  `d3-zoom` 3.0.1 for pan and pinch; the STACK row now names the packages): nodes sorted by path, a fixed
+  phyllotaxis start, a fixed LCG as `randomSource` (no `Math.random`), 300 ticks and no animation loop, so
+  reduced motion needs nothing added. Same-folder links 0.6 / 70, cross-folder 0.15 / 170, charge −90,
+  collide 26, a light 0.02 centring pull, then fitted to a 1000×640 view box (shrunk to fit, never
+  enlarged). One layout function serves the whole vault and the 1-hop local graph.
+- **Folders group by their full path**, her call: `Journal`, `Journal/2026 Autumn…`, `Journal/2025
+  Autumn…`, `Journal/Trans…`, `Inbox` each get a colour and a shape, assigned by sorted order from the
+  mockup's seven colours and six shapes; a top-level grouping would have coloured 1,198 of 1,200 notes the
+  same. A note in `Journal/2026` linking to `Journal` is a cross-folder edge.
+- **Suggested links are for the selected note only**, her call: when the toggle is on and a note is
+  selected, the card asks `GET /api/related` and draws the dashed amber edges to its closest notes
+  (online only; hidden offline or with no index built). The whole-vault suggestion edge set (D23) stays
+  out of S7. Accepting one appends `[[Target]]` as its own line at the end of the note as an ordinary edit
+  — one version, undoable in history.
+- **Orphans** (no link either way) are a chip in Help me connect, **off by default**, her call: 468 of
+  1,200 notes are orphans on the real vault.
+- **Nothing to draw yet** is drawn as the mockup draws it: one note is a single lit point and a sentence
+  ("Links between notes show up here. Type [[ in a note to link another."); an empty vault offers Write
+  the first note.
+- **Click selects, the card opens.** The mockup says "click for a card" with Open note in it; BUILD's
+  "click-to-open" loses to the UI spec. The card shows title, folder, tags when held, links out and in,
+  and the actions Open note, Show 1 hop, Close.
+- **The canvas is one labelled image, the List view is the accessible path.** One focusable element per
+  node in 1,200 would be no use to anyone: the SVG carries `role="img"` and a summary label, and the List
+  view (Note, Folder, Out, In) is the keyboard and screen-reader equivalent (BUILD's accessible list
+  fallback). Both are axe-checked. The canvas carries `data-noswipe` (D94) so panning never fights
+  swipe-back on the phone.
+- **A filter box in the side panel** satisfies BUILD's "search/filter": the switcher's fuzzy title
+  ranking dims notes that do not match and Enter selects the first match.
