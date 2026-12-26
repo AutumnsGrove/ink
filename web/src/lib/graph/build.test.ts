@@ -32,7 +32,7 @@ describe('buildGraph', () => {
       'Notes/Beta.md',
       'Projects/Weekend.md',
     ]);
-    expect(g.nodes[0]).toMatchObject({ title: 'Alpha', folder: 'Notes' });
+    expect(g.nodes[0]).toMatchObject({ title: 'Alpha', folder: 'Notes', cluster: 'Notes' });
     expect(g.links).toEqual([
       { source: 'Notes/Alpha.md', target: 'Notes/Beta.md' },
       { source: 'Notes/Alpha.md', target: 'Projects/Weekend.md' },
@@ -94,6 +94,25 @@ describe('buildGraph', () => {
     expect(g.nodes.map((n) => n.path)).toEqual(['A.md', 'C.md']);
     expect(g.links).toEqual([{ source: 'A.md', target: 'C.md' }]);
     expect(g.out['A.md']).toEqual([]);
+  });
+
+  it('happy: notes under a month folder share their year’s cluster (D108)', () => {
+    const notes = [
+      note('Journal/2024/3 - March/2024-03-02.md', ''),
+      note('Journal/2024/5 - May/2024-05-01.md', ''),
+      note('Journal/2025/2025-01-01.md', ''),
+      note('Inbox/Idea.md', ''),
+    ];
+    const g = buildGraph(notes, [], []);
+    const byPath = new Map(g.nodes.map((n) => [n.path, n]));
+    expect(byPath.get('Journal/2024/3 - March/2024-03-02.md')!.cluster).toBe('Journal/2024');
+    expect(byPath.get('Journal/2024/5 - May/2024-05-01.md')!.cluster).toBe('Journal/2024');
+    expect(byPath.get('Journal/2025/2025-01-01.md')!.cluster).toBe('Journal/2025');
+    expect(byPath.get('Inbox/Idea.md')!.cluster).toBe('Inbox');
+    // the full folder is still what the card shows
+    expect(byPath.get('Journal/2024/3 - March/2024-03-02.md')!.folder).toBe(
+      'Journal/2024/3 - March',
+    );
   });
 
   it('bad: _ink/ notes are not part of the graph', () => {

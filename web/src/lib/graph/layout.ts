@@ -1,19 +1,23 @@
 /**
- * The force layout shared by the whole vault and a note's local graph (S7, D107): d3-force over the sorted
- * nodes, the numbers Polaris's constellation settled on — same-folder links strong and short (0.6 / 70),
- * cross-folder weak and long (0.15 / 170), charge -90, collide 26 — with a fixed seed, so the same graph
- * always draws the same picture (the snapshot test pins it).
+ * The force layout shared by the whole vault and a note's local graph (S7, D107; retuned in D108 after
+ * she saw the real vault): d3-force over the sorted nodes with a fixed seed, so the same graph always
+ * draws the same picture (the snapshot test pins it).
  *
- * Tuned for the measured budget (scripts/measure-graph.mjs, D107): 150 ticks with alphaDecay raised so the
- * cooling reaches d3's alphaMin in 150 instead of 300 (same temperature schedule, half the cost),
- * forceManyBody at theta 1.5, and the collide pass kept out of the 150 ticks and run as 20 ticks at the end
- * (overlap settled without paying for a quadtree on every force tick). The real vault's shape lays out in
- * ~250 ms and 2,100 notes in ~470 ms, under the 500 ms budget.
+ * Positions stay in force units and are only centred on the origin; the screen fits them to the canvas
+ * by zoom transform and draws dots and labels at screen sizes (D108). Each cluster (`cluster`, the
+ * folder's top two levels) has an anchor on a ring (radius 620, sorted order, top first), and every
+ * note is pulled lightly toward its cluster's anchor, so clusters read as separate colour regions
+ * instead of one mixed ball. Same-cluster links pull (0.55 / 45), cross-cluster links barely (0.03 /
+ * 250); linked notes carry the charge (-85); notes with no links at all (593 of the real vault's 1,200)
+ * sit in a quiet field at -12 instead of a ring pushed out by everyone else. No collide pass: dots are
+ * a few pixels on screen, so overlap in force units means nothing.
  *
- * Runs to completion before anything is drawn: no animation loop, so reduced motion needs nothing extra.
+ * Tuned for the measured budget (scripts/measure-graph.mjs, D107/D108): 150 ticks with alphaDecay raised
+ * so the cooling reaches d3's alphaMin in 150 instead of 300 (the same temperature schedule, half the
+ * cost) and forceManyBody at theta 1.5. Runs to completion before anything is drawn: no animation loop,
+ * so reduced motion needs nothing extra.
  */
 import {
-  forceCollide,
   forceLink,
   forceManyBody,
   forceSimulation,
@@ -23,17 +27,14 @@ import {
   type SimulationNodeDatum,
 } from 'd3-force';
 
-import type { GraphLink, GraphNode } from './build';
+import type { GraphLink } from './build';
 
 export const VIEW_W = 1000;
 export const VIEW_H = 640;
-/** Force ticks before the collide pass (half of d3's default 300, with alphaDecay doubled to match). */
+/** Force ticks (half of d3's default 300, with alphaDecay doubled to match). */
 export const TICKS = 150;
-/** The overlap pass that follows: collide alone, a few ticks, no charge or links to pay for. */
-export const COLLIDE_TICKS = 20;
 /** Barnes-Hut approximation angle for forceManyBody (d3's default 0.9; 1.5 measured 3x faster). */
 const THETA = 1.5;
-const PAD = 48;
 
 export interface GraphPoint {
   x: number;
@@ -42,11 +43,26 @@ export interface GraphPoint {
 
 interface SimNode extends SimulationNodeDatum {
   id: string;
-  folder: string;
+  cluster: string;
+  orphan: boolean;
 }
 
 interface SimLink extends SimulationLinkDatum<SimNode> {
   cross: boolean;
+}
+
+/** Radius of the ring the cluster anchors sit on, in force units. */
+const RING = 620;
+
+/** One anchor per cluster, sorted by name around the ring, first at the top. */
+function clusterAnchors(clusters: readonly string[]): Map<string, GraphPoint> {
+  const sorted = [...clusters].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const out = new Map<string, GraphPoint>();
+  sorted.forEach((cluster, i) => {
+    const angle = (i / sorted.length) * Math.PI * 2 - Math.PI / 2;
+    out.set(cluster, { x: Math.cos(angle) * RING, y: Math.sin(angle) * RING });
+  });
+  return out;
 }
 
 /** A fixed linear congruential source (Numerical Recipes constants), so no layout ever reads Math.random. */
@@ -58,35 +74,42 @@ function lcg(seed: number): () => number {
   };
 }
 
-/** One position per node path. Unknown link ends are ignored; empty input lays out nothing. */
+/** One position per node path, centred on the origin in force units. Unknown link ends are ignored. */
 export function layoutGraph(
-  nodes: readonly Pick<GraphNode, 'path' | 'folder'>[],
+  nodes: readonly { path: string; cluster: string }[],
   links: readonly GraphLink[],
 ): Map<string, GraphPoint> {
   const pts = new Map<string, GraphPoint>();
   const sorted = [...nodes].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   if (sorted.length === 0) return pts;
+  const linked = new Set<string>();
+  for (const l of links) {
+    linked.add(l.source);
+    linked.add(l.target);
+  }
   const simNodes: SimNode[] = sorted.map((n, i) => ({
     id: n.path,
-    folder: n.folder,
+    cluster: n.cluster,
+    orphan: !linked.has(n.path),
     // A deterministic phyllotaxis spiral: the spread the first ticks start from.
     x: Math.cos(i * 2.399) * (40 + 18 * Math.sqrt(i)),
     y: Math.sin(i * 2.399) * (40 + 18 * Math.sqrt(i)),
     vx: 0,
     vy: 0,
   }));
-  const folders = new Map(simNodes.map((n) => [n.id, n.folder]));
+  const clusters = new Map(simNodes.map((n) => [n.id, n.cluster]));
+  const anchors = clusterAnchors([...clusters.values()]);
   // Sorted pairs, so the simulation walks its links in the same order however the input arrived.
   const simLinks: SimLink[] = links
-    .map((l) => (l.source <= l.target ? l : { source: l.target, target: l.source }))
-    .filter((l) => folders.has(l.source) && folders.has(l.target) && l.source !== l.target)
+    .map((l) => (l.source < l.target ? l : { source: l.target, target: l.source }))
+    .filter((l) => clusters.has(l.source) && clusters.has(l.target) && l.source !== l.target)
     .sort((a, b) =>
       a.source === b.source ? (a.target < b.target ? -1 : 1) : a.source < b.source ? -1 : 1,
     )
     .map((l) => ({
       source: l.source,
       target: l.target,
-      cross: folders.get(l.source) !== folders.get(l.target),
+      cross: clusters.get(l.source) !== clusters.get(l.target),
     }));
   const sim = forceSimulation<SimNode>(simNodes)
     .randomSource(lcg(0x1ee7))
@@ -96,31 +119,27 @@ export function layoutGraph(
       'link',
       forceLink<SimNode, SimLink>(simLinks)
         .id((d) => d.id)
-        .distance((l) => (l.cross ? 170 : 70))
-        .strength((l) => (l.cross ? 0.15 : 0.6)),
+        .distance((l) => (l.cross ? 250 : 45))
+        .strength((l) => (l.cross ? 0.03 : 0.55)),
     )
-    .force('charge', forceManyBody<SimNode>().strength(-90).theta(THETA))
-    // A light pull to the middle keeps disconnected islands from drifting apart.
-    .force('x', forceX<SimNode>(0).strength(0.02))
-    .force('y', forceY<SimNode>(0).strength(0.02))
+    .force(
+      'charge',
+      forceManyBody<SimNode>()
+        .strength((d) => (d.orphan ? -12 : -85))
+        .theta(THETA),
+    )
+    // Each note is pulled lightly to its cluster's anchor on the ring, so clusters read as regions.
+    .force('x', forceX<SimNode>((d) => anchors.get(d.cluster)?.x ?? 0).strength(0.1))
+    .force('y', forceY<SimNode>((d) => anchors.get(d.cluster)?.y ?? 0).strength(0.1))
     .stop();
   for (let i = 0; i < TICKS; i++) sim.tick();
-  // The collide pass: overlap only, once the links and charge have settled.
-  sim
-    .force('link', null)
-    .force('charge', null)
-    .force('x', null)
-    .force('y', null)
-    .force('collide', forceCollide<SimNode>(26))
-    .alpha(0.5);
-  for (let i = 0; i < COLLIDE_TICKS; i++) sim.tick();
   sim.stop();
-  fit(simNodes, pts);
+  centre(simNodes, pts);
   return pts;
 }
 
-/** Shrinks the finished layout to sit inside the view box (never enlarges) and centres it. */
-function fit(simNodes: readonly SimNode[], pts: Map<string, GraphPoint>): void {
+/** Moves the finished layout so its bounding box is centred on the origin. */
+function centre(simNodes: readonly SimNode[], pts: Map<string, GraphPoint>): void {
   let x0 = Infinity;
   let x1 = -Infinity;
   let y0 = Infinity;
@@ -133,16 +152,12 @@ function fit(simNodes: readonly SimNode[], pts: Map<string, GraphPoint>): void {
     y0 = Math.min(y0, y);
     y1 = Math.max(y1, y);
   }
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  let scale = 1;
-  if (dx > 0) scale = Math.min(scale, (VIEW_W - 2 * PAD) / dx);
-  if (dy > 0) scale = Math.min(scale, (VIEW_H - 2 * PAD) / dy);
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   for (const n of simNodes) {
-    const x = ((n.x ?? 0) - cx) * scale + VIEW_W / 2;
-    const y = ((n.y ?? 0) - cy) * scale + VIEW_H / 2;
-    pts.set(n.id, { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) });
+    pts.set(n.id, {
+      x: Number(((n.x ?? 0) - cx).toFixed(3)),
+      y: Number(((n.y ?? 0) - cy).toFixed(3)),
+    });
   }
 }

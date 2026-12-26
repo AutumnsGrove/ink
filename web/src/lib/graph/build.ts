@@ -10,11 +10,14 @@ import { folderOf, titleOf } from '../app/paths';
 import { noteTags } from '../app/tags';
 import { createLinkResolver, type LinkFile } from '../markdown/resolve';
 import type { AttachmentRecord, LinkIndexRecord, NoteRecord } from '../sync/types';
+import { clusterOf } from './style';
 
 export interface GraphNode {
   path: string;
   title: string;
   folder: string;
+  /** The colour group: the folder's top two levels (D108). */
+  cluster: string;
   tags: string[];
 }
 
@@ -53,6 +56,7 @@ export function buildGraph(
       path: n.path,
       title: titleOf(n.path),
       folder: folderOf(n.path),
+      cluster: clusterOf(folderOf(n.path)),
       tags: n.hasBody === false ? (n.tags ?? []) : noteTags(n.content),
     }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

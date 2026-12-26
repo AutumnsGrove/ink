@@ -2740,50 +2740,56 @@ mark {
 }
 .g .edge {
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  fill: none;
 }
 .g .edge.cross {
+  stroke: var(--rule);
   stroke-dasharray: 3 4;
 }
 .g .edge.hot {
   stroke: var(--accent);
-  stroke-width: 1.6;
+  stroke-width: 1.6px;
 }
 .g .edge.sug {
   stroke: var(--accent);
-  stroke-width: 1.4;
+  stroke-width: 1.4px;
   stroke-dasharray: 6 5;
   opacity: 0.85;
 }
 .g .edge.dim {
-  opacity: 0.25;
+  opacity: 0.18;
 }
-.g .node {
-  cursor: pointer;
-  stroke: var(--bg);
-  stroke-width: 2;
+.g .ndot {
+  stroke: none;
+  vector-effect: non-scaling-stroke;
 }
-.g .node:hover,
-.g .node.sel {
+.g .ndot.hot,
+.g .ndot.sel {
   stroke: var(--ink);
-  stroke-width: 2.4;
+  stroke-width: 1.4px;
 }
-.g .node.orph {
+.g .ndot.ring {
   stroke: var(--accent);
-  stroke-width: 2.4;
-  stroke-dasharray: 3 2;
+  stroke-width: 1.5px;
+  stroke-dasharray: 2 2;
 }
-.g .node.dim,
+.g .ndot.dim,
 .g .lbl.dim {
-  opacity: 0.16;
+  opacity: 0.14;
+}
+.g .nhit {
+  cursor: pointer;
 }
 .g .lbl {
   fill: var(--ink-dim);
-  font: 12px var(--font-ui);
+  font-family: var(--font-ui);
   pointer-events: none;
   paint-order: stroke;
   stroke: var(--bg);
   stroke-width: 3px;
+  stroke-linejoin: round;
 }
 .gtools {
   position: absolute;
@@ -2938,8 +2944,5 @@ mark {
   }
   .gcanvas.glist {
     padding-bottom: calc(24px + var(--safe-bottom));
-  }
-  .g .lbl {
-    font-size: 16px;
   }
 }

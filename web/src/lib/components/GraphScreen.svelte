@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Sparkles, RotateCcw, Search, X, Zap, ZoomIn, ZoomOut } from '@lucide/svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+  import { untrack } from 'svelte';
   import { select } from 'd3-selection';
   import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 
@@ -15,7 +16,7 @@
     type GraphNode,
   } from '../graph/build';
   import { layoutGraph, VIEW_H, VIEW_W } from '../graph/layout';
-  import { folderStyles, nodeRadius, shapePath } from '../graph/style';
+  import { clusterStyles, dotRadius, hitRadius } from '../graph/style';
 
   let { session }: { session: InkSession } = $props();
 
@@ -25,6 +26,7 @@
   let localAnchor = $state<string | null>(null);
   let selected = $state<string | null>(null);
   let hovered = $state<string | null>(null);
+  /** Clusters hidden from the drawing (D108: clusters are the folder's top two levels). */
   let hidden = $state<Record<string, boolean>>({});
   let showLabels = $state(true);
   let listView = $state(false);
@@ -51,14 +53,14 @@
     };
   });
 
-  const folders = $derived.by(() => {
+  const clusters = $derived.by(() => {
     const counts = new SvelteMap<string, number>();
-    for (const n of graph.nodes) counts.set(n.folder, (counts.get(n.folder) ?? 0) + 1);
+    for (const n of graph.nodes) counts.set(n.cluster, (counts.get(n.cluster) ?? 0) + 1);
     return [...counts.entries()]
-      .map(([folder, count]) => ({ folder, count }))
-      .sort((a, b) => b.count - a.count || a.folder.localeCompare(b.folder));
+      .map(([cluster, count]) => ({ cluster, count }))
+      .sort((a, b) => b.count - a.count || a.cluster.localeCompare(b.cluster));
   });
-  const styles = $derived(folderStyles(folders.map((f) => f.folder)));
+  const styles = $derived(clusterStyles(clusters.map((c) => c.cluster)));
 
   /** The note "Around a note" would start from right now: the selected one, else the open one. */
   const localCandidate = $derived.by(() => {
@@ -84,16 +86,20 @@
   const points = $derived(layoutGraph(scoped.nodes, scoped.links));
   const orphanSet = $derived(new Set(orphans(scoped)));
   const orphanCount = $derived(orphans(graph).length);
-  const folderOfPath = $derived(new Map(scoped.nodes.map((n) => [n.path, n.folder])));
-  const visibleNodes = $derived(scoped.nodes.filter((n) => !hidden[n.folder]));
+  const clusterOfPath = $derived(new Map(scoped.nodes.map((n) => [n.path, n.cluster])));
+  const visibleNodes = $derived(scoped.nodes.filter((n) => !hidden[n.cluster]));
   const visibleLinks = $derived(
     scoped.links.filter(
-      (l) => !hidden[folderOfPath.get(l.source) ?? ''] && !hidden[folderOfPath.get(l.target) ?? ''],
+      (l) =>
+        !hidden[clusterOfPath.get(l.source) ?? ''] && !hidden[clusterOfPath.get(l.target) ?? ''],
     ),
   );
 
   function degree(path: string): number {
     return (scoped.out[path]?.length ?? 0) + (scoped.inn[path]?.length ?? 0);
+  }
+  function isOrphan(path: string): boolean {
+    return orphanSet.has(path);
   }
 
   /** The note the card shows, when it is part of what is drawn. */
@@ -167,13 +173,9 @@
   function edgeDimmed(l: GraphLink): boolean {
     return !!matches && !(matches.has(l.source) && matches.has(l.target));
   }
-  function labelShown(n: GraphNode): boolean {
-    if (!showLabels && query === '') return false;
-    return degree(n.path) >= 4 || n.path === selected || scope === 'local' || query !== '';
-  }
 
-  function toggleFolder(folder: string): void {
-    hidden = { ...hidden, [folder]: !hidden[folder] };
+  function toggleCluster(cluster: string): void {
+    hidden = { ...hidden, [cluster]: !hidden[cluster] };
   }
 
   function pick(path: string): void {
@@ -185,13 +187,11 @@
     // Opening the local scope anchors to the note in hand now, never to a previous visit's anchor.
     localAnchor = next === 'local' ? localCandidate : null;
     scope = next;
-    resetZoom();
   }
 
   function showLocal(path: string): void {
     localAnchor = path;
     scope = 'local';
-    resetZoom();
   }
 
   function onFilterKey(event: KeyboardEvent): void {
@@ -215,36 +215,120 @@
     if (error) session.toast = { message: error };
   }
 
-  // Pan and zoom (d3-zoom, D107). The canvas asks the swipe layer to leave its touches alone (D94).
+  // --- the canvas: zoom transform, screen-size dots and labels (D108) ---------------------------------
+  // Layout points stay in force units; d3-zoom moves and scales the whole picture; every drawn size is
+  // converted from CSS pixels to those units per frame, so a dot is 2-3 px in the whole-vault view and
+  // the same note is still 2-3 px when zoomed in; labels appear when there is room for them.
+
   let svgEl = $state<SVGSVGElement | undefined>(undefined);
   let zoomer: ZoomBehavior<SVGSVGElement, unknown> | null = null;
   let view = $state({ k: 1, x: 0, y: 0 });
+  let canvasW = $state(0);
+  let canvasH = $state(0);
+  /** View-box units per CSS pixel on this canvas (preserveAspectRatio="xMidYMid meet"). */
+  const pxPerUnit = $derived(
+    canvasW > 0 && canvasH > 0 ? Math.min(canvasW / VIEW_W, canvasH / VIEW_H) : 0.64,
+  );
+  /** Layout units per CSS pixel at the current zoom: multiply a CSS pixel size by this. */
+  const unit = $derived(view.k > 0 && pxPerUnit > 0 ? 1 / (view.k * pxPerUnit) : 1);
+
+  const PAD = 28;
+  /** The transform that frames the whole scope inside the view box. */
+  const fit = $derived.by(() => {
+    const pts = [...points.values()];
+    if (pts.length === 0) return { k: 1, x: VIEW_W / 2, y: VIEW_H / 2 };
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    for (const p of pts) {
+      x0 = Math.min(x0, p.x);
+      x1 = Math.max(x1, p.x);
+      y0 = Math.min(y0, p.y);
+      y1 = Math.max(y1, p.y);
+    }
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    let k = Math.min(
+      dx > 0 ? (VIEW_W - 2 * PAD) / dx : Infinity,
+      dy > 0 ? (VIEW_H - 2 * PAD) / dy : Infinity,
+    );
+    if (!Number.isFinite(k)) k = 1;
+    k = Math.min(k, 2.2);
+    return { k, x: VIEW_W / 2 - ((x0 + x1) / 2) * k, y: VIEW_H / 2 - ((y0 + y1) / 2) * k };
+  });
 
   $effect(() => {
     const el = svgEl;
     if (!el) return;
     const behavior = zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.5, 8])
+      .scaleExtent([0.05, 8])
       .on('zoom', (event) => {
         view = { k: event.transform.k, x: event.transform.x, y: event.transform.y };
       });
     zoomer = behavior;
     // Double-click is not a zoom here: a tap on a note is a selection.
     select(el).call(behavior).on('dblclick.zoom', null);
+    const v = untrack(() => view);
+    select(el).call(behavior.transform, zoomIdentity.translate(v.x, v.y).scale(v.k));
     return () => {
       select(el).on('.zoom', null);
       if (zoomer === behavior) zoomer = null;
     };
   });
 
+  /** Frames the current scope again: opening the screen, switching scope or Reset zoom. */
+  function resetView(): void {
+    const f = fit;
+    view = { ...f };
+    if (svgEl && zoomer) {
+      select(svgEl).call(zoomer.transform, zoomIdentity.translate(f.x, f.y).scale(f.k));
+    }
+  }
+
+  let framedKey = '';
+  $effect(() => {
+    const key = scope === 'local' ? `local:${anchor ?? ''}` : 'vault';
+    if (key === framedKey || points.size === 0) return;
+    framedKey = key;
+    resetView();
+  });
+
   function zoomBy(factor: number): void {
     if (!svgEl || !zoomer) return;
     select(svgEl).call(zoomer.scaleBy, factor);
   }
-  function resetZoom(): void {
-    view = { k: 1, x: 0, y: 0 };
-    if (svgEl && zoomer) select(svgEl).call(zoomer.transform, zoomIdentity);
-  }
+
+  /** Notes whose dot lands inside the view box at the current zoom. */
+  const inView = $derived.by(() => {
+    const out: string[] = [];
+    for (const n of visibleNodes) {
+      const p = points.get(n.path);
+      if (!p) continue;
+      const vx = p.x * view.k + view.x;
+      const vy = p.y * view.k + view.y;
+      if (vx >= -20 && vx <= VIEW_W + 20 && vy >= -20 && vy <= VIEW_H + 20) out.push(n.path);
+    }
+    return out;
+  });
+
+  /** Below this many notes in view, names are readable: every one of them is labelled. */
+  const LABEL_LIMIT = 40;
+  const labelled = $derived.by(() => {
+    const set = new SvelteSet<string>();
+    const all = showLabels && (scope === 'local' || inView.length <= LABEL_LIMIT);
+    const inViewSet = all && scope === 'vault' ? new SvelteSet(inView) : null;
+    for (const n of visibleNodes) {
+      if (
+        around.has(n.path) ||
+        (matches?.has(n.path) ?? false) ||
+        (all && (!inViewSet || inViewSet.has(n.path)))
+      ) {
+        set.add(n.path);
+      }
+    }
+    return set;
+  });
 
   const empty = $derived(graph.nodes.length === 0);
   const oneNote = $derived(scoped.nodes.length === 1 && scoped.links.length === 0);
@@ -353,23 +437,23 @@
           </p>
         {/if}
         <div>
-          <h2 class="ghead2">Folders</h2>
+          <h2 class="ghead2">Clusters</h2>
           <div class="lgs">
-            {#each folders as f (f.folder)}
-              {@const st = styles.get(f.folder)}
+            {#each clusters as c (c.cluster)}
+              {@const st = styles.get(c.cluster)}
               {#if st}
                 <button
                   type="button"
                   class="lg"
-                  aria-pressed={!hidden[f.folder]}
-                  aria-label={`${f.folder || '(root)'}, ${f.count} ${f.count === 1 ? 'note' : 'notes'}`}
-                  onclick={() => toggleFolder(f.folder)}
+                  aria-pressed={!hidden[c.cluster]}
+                  aria-label={`${c.cluster || '(root)'}, ${c.count} ${c.count === 1 ? 'note' : 'notes'}`}
+                  onclick={() => toggleCluster(c.cluster)}
                 >
-                  <svg viewBox="-12 -12 24 24" aria-hidden="true">
-                    <path d={shapePath(st.shape, 7)} fill={st.color} />
+                  <svg viewBox="-8 -8 16 16" aria-hidden="true">
+                    <circle r="5.5" fill={st.color} />
                   </svg>
-                  <span>{f.folder === '' ? '(root)' : f.folder}</span>
-                  <span class="n">{f.count}</span>
+                  <span>{c.cluster === '' ? '(root)' : c.cluster}</span>
+                  <span class="n">{c.count}</span>
                 </button>
               {/if}
             {/each}
@@ -427,8 +511,8 @@
         </div>
         <p class="note ghelp">
           {orphanCount}
-          {orphanCount === 1 ? 'note has' : 'notes have'} no links at all. Dashed grey lines cross folders.
-          Dashed amber lines are suggestions, and do not pull at all.
+          {orphanCount === 1 ? 'note has' : 'notes have'} no links at all: tiny grey dots. Dashed grey
+          lines cross clusters. Dashed amber lines are suggestions, and do not pull at all.
         </p>
       </aside>
 
@@ -464,7 +548,7 @@
           {/if}
         </div>
       {:else}
-        <div class="gcanvas" data-noswipe>
+        <div class="gcanvas" data-noswipe bind:clientWidth={canvasW} bind:clientHeight={canvasH}>
           <svg
             class="g"
             viewBox="0 0 {VIEW_W} {VIEW_H}"
@@ -480,8 +564,8 @@
                 {#if a && b}
                   <line
                     class="edge"
-                    class:cross={(folderOfPath.get(l.source) ?? '') !==
-                      (folderOfPath.get(l.target) ?? '')}
+                    class:cross={(clusterOfPath.get(l.source) ?? '') !==
+                      (clusterOfPath.get(l.target) ?? '')}
                     class:hot={edgeHot(l)}
                     class:dim={edgeDimmed(l)}
                     x1={a.x}
@@ -496,7 +580,7 @@
                 {#if from}
                   {#each shownSuggestions as s (s.path)}
                     {@const to = points.get(s.path)}
-                    {#if to && !hidden[folderOfPath.get(s.path) ?? '']}
+                    {#if to && !hidden[clusterOfPath.get(s.path) ?? '']}
                       <line class="edge sug" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
                     {/if}
                   {/each}
@@ -504,29 +588,51 @@
               {/if}
               {#each visibleNodes as n (n.path)}
                 {@const pt = points.get(n.path)}
-                {@const st = styles.get(n.folder)}
+                {@const st = styles.get(n.cluster)}
+                {@const deg = degree(n.path)}
+                {@const orphan = isOrphan(n.path)}
                 {#if pt && st}
-                  {@const r = nodeRadius(degree(n.path))}
-                  <path
-                    class="node"
+                  {@const r = dotRadius(deg, orphan, scope === 'local')}
+                  <circle
+                    class="ndot"
                     class:sel={selected === n.path}
-                    class:orph={showOrphans && orphanSet.has(n.path)}
+                    class:hot={hovered === n.path}
                     class:dim={nodeDimmed(n.path)}
-                    d={shapePath(st.shape, r)}
-                    transform="translate({pt.x} {pt.y})"
-                    fill={st.color}
+                    class:ring={orphan && showOrphans}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={r * unit}
+                    fill={orphan ? 'var(--ink-faint)' : st.color}
+                  />
+                  <circle
+                    class="nhit"
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={hitRadius(r) * unit}
+                    fill="transparent"
                     role="presentation"
-                    onclick={(event) => {
-                      event.stopPropagation();
-                      pick(n.path);
-                    }}
+                    onclick={() => pick(n.path)}
                     onpointerenter={() => (hovered = n.path)}
                     onpointerleave={() => {
                       if (hovered === n.path) hovered = null;
                     }}
                   />
-                  {#if labelShown(n)}
-                    <text class="lbl" class:dim={nodeDimmed(n.path)} x={pt.x + r + 6} y={pt.y + 4}>
+                {/if}
+              {/each}
+              {#each visibleNodes as n (n.path)}
+                {#if labelled.has(n.path)}
+                  {@const pt = points.get(n.path)}
+                  {#if pt}
+                    {@const deg = degree(n.path)}
+                    {@const orphan = isOrphan(n.path)}
+                    {@const r = dotRadius(deg, orphan, scope === 'local')}
+                    <text
+                      class="lbl"
+                      class:dim={nodeDimmed(n.path)}
+                      x={pt.x + (r + 4) * unit}
+                      y={pt.y + 4 * unit}
+                      font-size={11.5 * unit}
+                    >
                       {n.title}
                     </text>
                   {/if}
@@ -551,7 +657,7 @@
             >
               <ZoomOut size={16} aria-hidden="true" />
             </button>
-            <button class="btn icon sm" type="button" aria-label="Reset zoom" onclick={resetZoom}>
+            <button class="btn icon sm" type="button" aria-label="Reset zoom" onclick={resetView}>
               <RotateCcw size={16} aria-hidden="true" />
             </button>
           </div>

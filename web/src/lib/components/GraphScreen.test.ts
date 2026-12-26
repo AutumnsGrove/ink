@@ -8,6 +8,15 @@ import { InkSession } from '../app/session.svelte';
 import type { LinkIndexRecord, NoteRecord } from '../sync/types';
 import GraphScreen from './GraphScreen.svelte';
 
+// The canvas measures itself with ResizeObserver, which jsdom does not have (widths stay 0: the
+// component falls back to its default scale).
+class TestResizeObserver {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= TestResizeObserver;
+
 type Internals = { replica: IdbReplica };
 
 async function sessionWith(
