@@ -390,10 +390,12 @@ mac/InkySync/install.sh
 - **Conflicts:** nothing is overwritten silently. The server head lands at the path and the local words are
   saved beside it as `<name> (conflict YYYY-MM-DD HHMMSS).md` and uploaded as a new note; the menu bar shows
   a conflict count until dismissed.
-- **Menu bar:** `InkySync` shows the live status ("Uploading 3", "Downloading 2", "Synced", "1 conflict",
-  "Paused", "Retrying") and has Sync now, Open folder, Pause/Resume, Dismiss conflict notice, Start at login
-  and Quit. The installer copies the app to `~/Applications/InkySync.app` and writes the
-  `com.autumnsgrove.inkysync` LaunchAgent.
+- **Menu bar:** `InkySync` is the page mark as a stencil (an outline page with the i and bookmark solid,
+  rendered from `mac/InkySync/menubar.svg` to a template image) with no text in the bar; it dims while
+  paused and its tooltip carries the state. The menu's header and Last sync lines say what is happening
+  ("Uploading 3", "Downloading 2", "Synced", "1 conflict", "Paused", "Retrying"), with Sync now, Open
+  folder, Pause/Resume, Dismiss conflict notice, Start at login and Quit. The installer copies the app to
+  `~/Applications/InkySync.app` and writes the `com.autumnsgrove.inkysync` LaunchAgent.
 - **Files:** config in `~/.config/ink-agent/config.json`, state/outbox in `state.json` (0600), live status in
   `status.json`, control commands in `control`, agent log in `agent.log`. Run one pass by hand with
   `inkagent -config ~/.config/ink-agent/config.json -once`.

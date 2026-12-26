@@ -60,9 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func buildMenu() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.imagePosition = .imageLeading
-            button.image = image(for: "arrow.triangle.2.circlepath")
-            button.title = "Starting"
+            button.imagePosition = .imageOnly
+            button.image = markImage()
         }
         let menu = NSMenu()
 
@@ -186,11 +185,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         renderStatus()
     }
 
-    private func image(for symbol: String) -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
-        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "Inky Sync")
-        img?.isTemplate = true
-        return img?.withSymbolConfiguration(config)
+    private func markImage() -> NSImage? {
+        let image = NSImage(size: NSSize(width: 15, height: 18))
+        var loaded = false
+        for name in ["mark", "mark@2x", "mark@3x"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+                  let data = try? Data(contentsOf: url),
+                  let rep = NSBitmapImageRep(data: data) else { continue }
+            rep.size = NSSize(width: 15, height: 18)
+            image.addRepresentation(rep)
+            loaded = true
+        }
+        guard loaded else { return nil }
+        image.isTemplate = true
+        return image
     }
 
     private func renderStatus() {
@@ -202,53 +210,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let uploading = st?.uploading ?? 0
         let downloading = st?.downloading ?? 0
 
-        var title = "Starting"
         var header = "Inky Letters: Starting"
-        var symbol = "arrow.triangle.2.circlepath"
 
         if paused {
-            title = "Paused"
             header = "Inky Letters: Paused"
-            symbol = "pause.circle"
         } else if conflicts > 0 && state == "synced" {
-            title = "\(conflicts) conflict\(conflicts == 1 ? "" : "s")"
-            header = "Inky Letters: Synced with \(title)"
-            symbol = "exclamationmark.triangle"
+            header = "Inky Letters: Synced with \(conflicts) conflict\(conflicts == 1 ? "" : "s")"
         } else {
             switch state {
             case "synced":
-                title = "Synced"
                 header = "Inky Letters: Synced"
-                symbol = "checkmark.circle"
             case "uploading":
-                title = "Uploading \(uploading)"
                 header = "Inky Letters: Uploading \(uploading) file\(uploading == 1 ? "" : "s")"
-                symbol = "arrow.up.circle"
             case "downloading":
-                title = "Downloading \(downloading)"
                 header = "Inky Letters: Downloading \(downloading) change\(downloading == 1 ? "" : "s")"
-                symbol = "arrow.down.circle"
             case "error":
-                title = "Retrying"
                 header = "Inky Letters: Retrying"
-                symbol = "exclamationmark.triangle"
             case "paused":
-                title = "Paused"
                 header = "Inky Letters: Paused"
-                symbol = "pause.circle"
             default:
-                title = "Syncing"
                 header = "Inky Letters: Syncing"
-                symbol = "arrow.triangle.2.circlepath"
             }
         }
 
+        let detail = detailLine(for: st)
         if let button = statusItem.button {
-            button.image = image(for: symbol)
-            button.title = " " + title
+            button.image = markImage()
+            button.title = ""
+            button.appearsDisabled = paused
+            button.toolTip = "\(header) · \(detail)"
         }
         headerItem?.title = header
-        detailItem?.title = detailLine(for: st)
+        detailItem?.title = detail
         if let err = st?.last_error, !err.isEmpty {
             errorItem?.title = "Last error: \(err)"
             errorItem?.isHidden = false

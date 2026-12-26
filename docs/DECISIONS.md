@@ -2047,3 +2047,21 @@ strange. The two browse views stay; the flat tab becomes Recents.
   Showing #tag / Clear header (previously it switched to the Notes tab); `selectTag` stays on Tags.
 - **e2e** opens notes through the quick switcher now (`openNote` helper), since the flat list it clicked is
   gone; Search would sit on the swipe-back stack between two notes.
+
+## D106 — InkySync's menu bar is the mark as a stencil, with no words
+
+Settled 2026-12-26 from her request (qa round 34): the menu bar item's status text ("Synced") took up more
+room than she wanted, and she asked for "a little stencil art icon of our inky letters icon".
+
+- **The stencil** (`mac/InkySync/menubar.svg`): the page mark from `web/static/app-icon.svg` redrawn in one
+  colour as a template image — the page as an outline, the i and the bookmark solid, the 5° tilt kept. The
+  lamplight rings, wikilink nodes and stars are dropped because they turn to mud at 18 pt. Her pick of four
+  cuts shown at real bar size (the stamp with the full mark knocked out, the stamp with only the i, the bare
+  i, and the outline page): the outline page with the solid i.
+- **No text in the bar, in any state** — not only "Synced". State lives in the menu header and the Last
+  sync line ("Uploading 3", "Downloading 2", "1 conflict", "Paused", "Retrying"); the button dims while
+  paused and the tooltip carries header and last sync. The status item is 15 by 18 pt.
+- **Rendered at build time**: `render_icon.swift` draws the SVG to `mark.png` / `mark@2x.png` /
+  `mark@3x.png` in `Contents/Resources` at 1x/2x/3x pixel sizes so the SVG stays the one source, the way
+  the web icons work.
+- Supersedes the "icon plus short status text" clause of D104.

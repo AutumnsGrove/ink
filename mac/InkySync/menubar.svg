@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 24" width="20" height="24" role="img" aria-label="Inky Letters">
+  <!--
+    InkySync's menu bar stencil (D106): the page mark from web/static/app-icon.svg, redrawn as one colour for
+    a template image so macOS can ink it white on a dark bar and black on a light one. The page is an
+    outline, the i and the bookmark are solid, and the rings, links and stars are dropped because they turn
+    to mud at 18 points. build.sh renders this into mark.png, mark@2x.png and mark@3x.png at 15 by 18 points;
+    the SVG is square-ish only in its 20 by 24 grid, which keeps the page's own proportions.
+  -->
+  <g transform="rotate(-5 10 12)">
+    <rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#000" stroke-width="1.7"/>
+    <path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#000"/>
+    <circle cx="10" cy="8.5" r="2.3" fill="#000"/>
+    <rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#000"/>
+  </g>
+</svg>
