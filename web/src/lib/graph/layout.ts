@@ -1,8 +1,14 @@
 /**
  * The force layout shared by the whole vault and a note's local graph (S7, D107): d3-force over the sorted
  * nodes, the numbers Polaris's constellation settled on — same-folder links strong and short (0.6 / 70),
- * cross-folder weak and long (0.15 / 170), charge -90, collide 26, 300 ticks — with a fixed seed, so the
- * same graph always draws the same picture (the snapshot test pins it).
+ * cross-folder weak and long (0.15 / 170), charge -90, collide 26 — with a fixed seed, so the same graph
+ * always draws the same picture (the snapshot test pins it).
+ *
+ * Tuned for the measured budget (scripts/measure-graph.mjs, D107): 150 ticks with alphaDecay raised so the
+ * cooling reaches d3's alphaMin in 150 instead of 300 (same temperature schedule, half the cost),
+ * forceManyBody at theta 1.5, and the collide pass kept out of the 150 ticks and run as 20 ticks at the end
+ * (overlap settled without paying for a quadtree on every force tick). The real vault's shape lays out in
+ * ~250 ms and 2,100 notes in ~470 ms, under the 500 ms budget.
  *
  * Runs to completion before anything is drawn: no animation loop, so reduced motion needs nothing extra.
  */
@@ -21,7 +27,12 @@ import type { GraphLink, GraphNode } from './build';
 
 export const VIEW_W = 1000;
 export const VIEW_H = 640;
-export const TICKS = 300;
+/** Force ticks before the collide pass (half of d3's default 300, with alphaDecay doubled to match). */
+export const TICKS = 150;
+/** The overlap pass that follows: collide alone, a few ticks, no charge or links to pay for. */
+export const COLLIDE_TICKS = 20;
+/** Barnes-Hut approximation angle for forceManyBody (d3's default 0.9; 1.5 measured 3x faster). */
+const THETA = 1.5;
 const PAD = 48;
 
 export interface GraphPoint {
@@ -79,6 +90,8 @@ export function layoutGraph(
     }));
   const sim = forceSimulation<SimNode>(simNodes)
     .randomSource(lcg(0x1ee7))
+    // d3's default alphaDecay reaches alphaMin 0.001 at about 300 ticks; this reaches it in TICKS.
+    .alphaDecay(1 - Math.pow(0.001, 1 / TICKS))
     .force(
       'link',
       forceLink<SimNode, SimLink>(simLinks)
@@ -86,13 +99,21 @@ export function layoutGraph(
         .distance((l) => (l.cross ? 170 : 70))
         .strength((l) => (l.cross ? 0.15 : 0.6)),
     )
-    .force('charge', forceManyBody<SimNode>().strength(-90))
-    .force('collide', forceCollide<SimNode>(26))
+    .force('charge', forceManyBody<SimNode>().strength(-90).theta(THETA))
     // A light pull to the middle keeps disconnected islands from drifting apart.
     .force('x', forceX<SimNode>(0).strength(0.02))
     .force('y', forceY<SimNode>(0).strength(0.02))
     .stop();
   for (let i = 0; i < TICKS; i++) sim.tick();
+  // The collide pass: overlap only, once the links and charge have settled.
+  sim
+    .force('link', null)
+    .force('charge', null)
+    .force('x', null)
+    .force('y', null)
+    .force('collide', forceCollide<SimNode>(26))
+    .alpha(0.5);
+  for (let i = 0; i < COLLIDE_TICKS; i++) sim.tick();
   sim.stop();
   fit(simNodes, pts);
   return pts;

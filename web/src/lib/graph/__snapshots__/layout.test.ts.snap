@@ -3,28 +3,28 @@
 exports[`layoutGraph > happy: the layout is a snapshot of the shared force numbers 1`] = `
 {
   "Journal/2026/2026-12-19.md": [
-    581.42,
-    315.02,
+    579.1,
+    315.82,
   ],
   "Notes/Alpha.md": [
-    471.91,
-    360.71,
+    468.43,
+    353,
   ],
   "Notes/Beta.md": [
-    484.33,
-    288.61,
+    481.41,
+    280.78,
   ],
   "People/Maya Chen.md": [
-    572.47,
-    407.58,
+    562.77,
+    406.24,
   ],
   "Projects/Garden.md": [
-    405.61,
-    276.44,
+    401.4,
+    283.43,
   ],
   "Projects/Weekend.md": [
-    594.39,
-    232.42,
+    598.6,
+    233.76,
   ],
 }
 `;
