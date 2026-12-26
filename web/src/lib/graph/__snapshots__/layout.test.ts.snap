@@ -1,0 +1,30 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`layoutGraph > happy: the layout is a snapshot of the shared force numbers 1`] = `
+{
+  "Journal/2026/2026-12-19.md": [
+    581.42,
+    315.02,
+  ],
+  "Notes/Alpha.md": [
+    471.91,
+    360.71,
+  ],
+  "Notes/Beta.md": [
+    484.33,
+    288.61,
+  ],
+  "People/Maya Chen.md": [
+    572.47,
+    407.58,
+  ],
+  "Projects/Garden.md": [
+    405.61,
+    276.44,
+  ],
+  "Projects/Weekend.md": [
+    594.39,
+    232.42,
+  ],
+}
+`;
