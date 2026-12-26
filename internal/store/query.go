@@ -395,6 +395,7 @@ func (s *Store) Graph(ctx context.Context) ([]GraphNode, []GraphEdge, error) {
 		  AND substr(sf.path, 1, 5) <> '_ink/'
 		JOIN files df ON df.path = l.dst_path AND df.deleted = 0 AND df.kind = 'note'
 		  AND substr(df.path, 1, 5) <> '_ink/'
+		WHERE l.src_path <> l.dst_path
 		ORDER BY l.src_path, l.dst_path, l.kind`)
 	if err != nil {
 		return nil, nil, fmt.Errorf("store: graph edges: %w", err)
