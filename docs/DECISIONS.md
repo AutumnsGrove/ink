@@ -2077,13 +2077,23 @@ counted first (1,200 notes, 2,147 resolved links, 468 notes with no links at all
 - **Built on the device from the replica.** `web/src/lib/graph` builds nodes and edges from the replica's
   link index and `createLinkResolver` — the same source and the same resolution the backlinks use (D89) —
   so the graph works offline and lets notes stay on the device. `GET /api/graph` remains the server's
-  shape (already pinned by its test); a parity test checks the device edges for the same vault.
+  shape (already pinned by its test); the Playwright spec checks the device's node count and a note's
+  out/in counts against `GET /api/graph` for the same vault.
 - **The layout is d3-force, once, deterministically** (`d3-force` 3.0.1 + `@types/d3-force`, with
   `d3-zoom` 3.0.1 for pan and pinch; the STACK row now names the packages): nodes sorted by path, a fixed
-  phyllotaxis start, a fixed LCG as `randomSource` (no `Math.random`), 300 ticks and no animation loop, so
-  reduced motion needs nothing added. Same-folder links 0.6 / 70, cross-folder 0.15 / 170, charge −90,
-  collide 26, a light 0.02 centring pull, then fitted to a 1000×640 view box (shrunk to fit, never
-  enlarged). One layout function serves the whole vault and the 1-hop local graph.
+  phyllotaxis start, a fixed LCG as `randomSource` (no `Math.random`), no animation loop, so reduced
+  motion needs nothing added. Same-folder links 0.6 / 70, cross-folder 0.15 / 170, charge −90, collide 26,
+  a light 0.02 centring pull, then fitted to a 1000×640 view box (shrunk to fit, never enlarged). One
+  layout function serves the whole vault and the 1-hop local graph.
+- **Tuned to the budget after measuring** (`scripts/measure-graph.mjs`, synthetic graph at the real
+  vault's shape — 1,200 notes, 959 links, 468 orphans, five folders, 8% cross-folder — and at BUILD's
+  2,100-node case): at Polaris's 300 ticks with d3's defaults the real-vault shape took ~1.2 s and 2,100
+  nodes ~2.2 s, over the 500 ms budget. Final numbers: **~249 ms** at the real-vault shape and **~468 ms**
+  at 2,100 nodes (median of 3, Node 26 on the laptop). The three changes: 150 ticks with `alphaDecay`
+  raised so the cooling reaches d3's `alphaMin` in 150 instead of 300 (the same temperature schedule,
+  half the cost); `forceManyBody.theta` 1.5 instead of 0.9; and the collide 26 pass moved out of the tick
+  loop into 20 ticks at the end (overlap settled without a quadtree on every force tick). The snapshot
+  test pins the result.
 - **Folders group by their full path**, her call: `Journal`, `Journal/2026 Autumn…`, `Journal/2025
   Autumn…`, `Journal/Trans…`, `Inbox` each get a colour and a shape, assigned by sorted order from the
   mockup's seven colours and six shapes; a top-level grouping would have coloured 1,198 of 1,200 notes the
