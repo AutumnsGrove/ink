@@ -19,5 +19,12 @@ go build -o "$out/Contents/MacOS/inkagent" ./cmd/inkagent
 cd "$here"
 swiftc -O -framework AppKit -o "$out/Contents/MacOS/InkySync" main.swift
 cp Info.plist "$out/Contents/Info.plist"
+
+# The menu bar stencil, rendered from menubar.svg at 1x, 2x and 3x.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+swiftc -O -o "$tmp/render_icon" render_icon.swift
+"$tmp/render_icon" menubar.svg "$out/Contents/Resources"
+
 codesign --force --sign - "$out" >/dev/null 2>&1 || true
 echo "built $out"

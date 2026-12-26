@@ -774,3 +774,12 @@ should be instead: "Flat tab becomes Recents", with the note: "maybe we just sho
 paginated or something?"
 
 → D105: Recents / Folders / Tags, Recents device-local and paginated 15 at a time; tag drill-down in Tags.
+
+## Round 34 — 2026-12-26 — InkySync's menu bar mark
+
+Asked for a stencil icon of the Inky Letters icon and for the "Synced" text to go, because it was taking
+up more room on the bar than she wanted. Shown four cuts at 18 and 22 pt on dark and light bars; picked
+"C · page outline + solid i" (confirmed via a re-ask after she answered "the last one"). Asked whether
+words stay for the busy states: "Icon-only always".
+
+→ D106.
