@@ -3,6 +3,7 @@
 
   import { folderIndent, folderLabel, folderTree, type FolderNode } from '../app/folders';
   import { folderOf, titleOf } from '../app/paths';
+  import { liveRecents, pageRecents, recentAge, RECENTS_PAGE } from '../app/recents';
   import { isPhoneLayout, type InkSession, type NoteTab } from '../app/session.svelte';
   import { dismissal, swipeable } from '../gesture/touch';
   import HistoryPanel from './HistoryPanel.svelte';
@@ -10,12 +11,18 @@
   let { session }: { session: InkSession } = $props();
 
   const tabs: { id: NoteTab; label: string }[] = [
-    { id: 'notes', label: 'Notes' },
+    { id: 'recents', label: 'Recents' },
     { id: 'folders', label: 'Folders' },
     { id: 'tags', label: 'Tags' },
   ];
 
   const folders = $derived(folderTree(session.notes));
+
+  /** Notes opened on this device, newest first, kept to live notes only (D105). */
+  const recents = $derived(liveRecents(session.noteRecents, session.notes));
+  /** How many Recents rows show; "Show 15 more" grows it, and a fresh drawer starts at 15. */
+  let recentsShown = $state(RECENTS_PAGE);
+  const recentsPage = $derived(pageRecents(recents, recentsShown));
 
   /** Which folders are open in the Folders tab; an open drawer starts with all rows closed (D96). */
   let openFolders = $state<Record<string, boolean>>({});
@@ -27,11 +34,23 @@
   });
 
   const kind = $derived(session.drawer === false ? 'notes' : session.drawer.kind);
-  const shownNotes = $derived(
+  const tagNotes = $derived(
     session.tagFilter
       ? session.notes.filter((n) => n.tags.some((t) => t.toLowerCase() === session.tagFilter))
-      : session.notes,
+      : [],
   );
+
+  /** A row's quiet relative age, read at render. */
+  function age(at: number): string {
+    return recentAge(at, Date.now());
+  }
+
+  /** A row's secondary line: folder and age for Recents, the folder path for the tag drill-down. */
+  function recentLine(path: string, at: number): string {
+    const folder = folderOf(path);
+    const when = age(at);
+    return folder ? `${folder} · ${when}` : when;
+  }
   // The Links drawer also carries the note's version history as a second tab (S8b, G3).
   let linkTab = $state<'links' | 'history'>('links');
 
@@ -155,18 +174,45 @@
       {/each}
     </div>
     <div class="scroll" role="tabpanel" aria-label={session.noteTab}>
-      {#if session.noteTab === 'notes' && session.tagFilter}
+      {#if session.notes.length === 0}
+        <p class="empty">Your vault is empty. Press New note to write the first one.</p>
+      {:else if session.noteTab === 'recents'}
+        {#each recentsPage.rows as r (r.path)}
+          <button
+            class="note-item"
+            type="button"
+            aria-current={session.currentPath === r.path ? 'true' : 'false'}
+            onclick={() => session.openNote(r.path)}
+          >
+            <span class="t">{titleOf(r.path)}</span>
+            <span class="p">{recentLine(r.path, r.at)}</span>
+          </button>
+        {:else}
+          <p class="empty">Notes you open show up here.</p>
+        {/each}
+        {#if recentsPage.more > 0}
+          <button
+            type="button"
+            class="btn sm show-more"
+            onclick={() => (recentsShown += RECENTS_PAGE)}
+          >
+            Show {RECENTS_PAGE} more
+          </button>
+        {/if}
+      {:else if session.noteTab === 'folders'}
+        {#each folders as folder, i (folder.path)}
+          {@render folderRow(folder, String(i))}
+        {:else}
+          <p class="empty">No folders yet.</p>
+        {/each}
+      {:else if session.tagFilter}
         <div class="tag-filter">
           <span>Showing #{session.tagFilter}</span>
           <button type="button" class="btn sm" onclick={() => session.clearTagFilter()}>
             Clear
           </button>
         </div>
-      {/if}
-      {#if session.notes.length === 0}
-        <p class="empty">Your vault is empty. Press New note to write the first one.</p>
-      {:else if session.noteTab === 'notes'}
-        {#each shownNotes as note (note.path)}
+        {#each tagNotes as note (note.path)}
           <button
             class="note-item"
             type="button"
@@ -178,12 +224,6 @@
           </button>
         {:else}
           <p class="empty">No notes carry #{session.tagFilter} yet.</p>
-        {/each}
-      {:else if session.noteTab === 'folders'}
-        {#each folders as folder, i (folder.path)}
-          {@render folderRow(folder, String(i))}
-        {:else}
-          <p class="empty">No folders yet.</p>
         {/each}
       {:else}
         {#each tags as [tag, count] (tag)}

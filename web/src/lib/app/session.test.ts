@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { IdbReplica } from '../store/replica';
 import { InkSession } from './session.svelte';
@@ -174,6 +174,7 @@ describe('dangling wikilinks and the picker (D88, D89)', () => {
     replica: IdbReplica;
     client: import('../sync/client').SyncClient;
     refreshNotes(): Promise<void>;
+    readPalette(): void;
   };
   async function wikiSession(name: string) {
     const replica = await IdbReplica.open(name, new IDBFactory());
@@ -290,6 +291,36 @@ describe('dangling wikilinks and the picker (D88, D89)', () => {
     expect(embed.create).toBeUndefined();
     const tags = await session.pickerTags('wr', 'New #writing');
     expect(tags.map((t) => t.insert)).toContain('writing');
+  });
+
+  it('records opened notes for the Recents tab per device in storage (D105)', async () => {
+    localStorage.removeItem('ink-note-recents');
+    const { session, inner, client } = await wikiSession('recents-note');
+    await client.create('Projects/First.md', 'One\n');
+    await client.create('Journal/Second.md', 'Two\n');
+    await inner.refreshNotes();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
+      await session.openNote('Projects/First.md');
+      vi.setSystemTime(new Date('2026-12-25T12:05:00Z'));
+      await session.openNote('Journal/Second.md');
+      vi.setSystemTime(new Date('2026-12-25T12:06:00Z'));
+      await session.openNote('Projects/First.md');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(session.noteRecents.map((r) => r.path)).toEqual([
+      'Projects/First.md',
+      'Journal/Second.md',
+    ]);
+    expect(session.noteRecents[0].at).toBe(Date.parse('2026-12-25T12:06:00Z'));
+    const stored: unknown = JSON.parse(localStorage.getItem('ink-note-recents') ?? 'null');
+    expect(stored).toEqual(session.noteRecents);
+    const fresh = new InkSession();
+    (fresh as unknown as WikiSession).readPalette();
+    expect(fresh.noteRecents).toEqual(session.noteRecents);
+    localStorage.removeItem('ink-note-recents');
   });
 });
 

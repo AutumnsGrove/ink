@@ -4,6 +4,7 @@ import {
   deleteNotes,
   noteContent,
   openApp,
+  openNote,
   replicaContent,
   syntheticTitle,
   waitInReplica,
@@ -45,12 +46,7 @@ test.describe('the phone (S8b)', () => {
       await expect(page.getByRole('dialog', { name: 'Quick capture' })).toBeVisible();
       await page.keyboard.press('Escape');
       expect(await replicaContent(page, path)).toContain('captured with no signal');
-      await page.locator('nav[aria-label="Main"] button[aria-label="Notes"]:visible').click();
-      await page
-        .getByRole('tabpanel')
-        .getByRole('button', { name: new RegExp(title) })
-        .first()
-        .click();
+      await openNote(page, title);
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
       await expect(page.locator('.cm-content')).toContainText('captured with no signal');
 

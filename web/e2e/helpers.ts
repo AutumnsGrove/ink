@@ -33,14 +33,23 @@ export function navButton(page: Page, name: string) {
     .or(page.locator(`nav[aria-label="Main"] button[aria-label="${name}"]:visible`));
 }
 
-/** Opens the note list slide-over and picks a note by its title. */
+/**
+ * Opens a note by title through the quick switcher: D105 turned the drawer's flat all-notes list into
+ * Recents, and the switcher leaves the back stack as notes only (Search would sit between two notes).
+ */
 export async function openNote(page: Page, title: string): Promise<void> {
-  await page.locator('nav[aria-label="Main"] button[aria-label="Notes"]:visible').click();
-  await page
-    .getByRole('tabpanel')
-    .getByRole('button', { name: new RegExp(title) })
+  await expect(page.locator('nav[aria-label="Main"] button:visible').first()).toBeVisible();
+  // Control/Cmd+K opens the box in note mode on both layouts (the pull-handle is phone-only and opens
+  // it in command mode); no leading `>` means notes first.
+  await page.keyboard.press('Control+k');
+  const switcher = page.getByRole('dialog', { name: 'Quick switcher' });
+  await expect(switcher).toBeVisible();
+  await switcher.getByRole('combobox').fill(title);
+  await switcher
+    .getByRole('option', { name: new RegExp(title) })
     .first()
     .click();
+  await expect(switcher).toBeHidden();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 }
 

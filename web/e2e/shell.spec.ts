@@ -154,18 +154,27 @@ test.describe('the shell', () => {
   test('the note list slide-over has bookmarks, three tabs and opens a note', async ({ page }) => {
     await openApp(page);
     await openNote(page, 'Slow software');
+    await openNote(page, 'Weekend workshop');
     await page.locator('button[aria-label="Notes"]:visible').first().click();
     const panel = page.getByRole('complementary', { name: 'Note list' });
     await expect(panel).toBeVisible();
     await expect(panel.getByRole('region', { name: 'Bookmarks' })).toBeVisible();
-    await expect(panel.getByRole('tab')).toHaveText(['Notes', 'Folders', 'Tags']);
+    await expect(panel.getByRole('tab')).toHaveText(['Recents', 'Folders', 'Tags']);
+    // Recents is the default view: the notes opened on this device, newest first (D105).
+    await expect(panel.getByRole('tab', { name: 'Recents' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const recents = panel.locator('.note-item');
+    await expect(recents.first()).toContainText('Weekend workshop');
+    await expect(recents.nth(1)).toContainText('Slow software');
     await panel.getByRole('tab', { name: 'Folders' }).click();
     await expect(panel.getByRole('tabpanel')).toContainText('Notes');
     await panel.getByRole('tab', { name: 'Tags' }).click();
     await expect(panel.getByRole('tabpanel')).toContainText('#writing');
-    await panel.getByRole('tab', { name: 'Notes' }).click();
-    await panel.getByRole('button', { name: /Weekend workshop/ }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Weekend workshop' })).toBeVisible();
+    await panel.getByRole('tab', { name: 'Recents' }).click();
+    await panel.getByRole('button', { name: /Slow software/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Slow software' })).toBeVisible();
   });
 
   test('the Folders tab expands a folder to its notes and opens one', async ({ page }) => {
@@ -367,8 +376,12 @@ test.describe('the shell', () => {
     await expect
       .poll(async () => noteContent(request, `Inbox/${title}.md`))
       .toContain('A brand new synthetic note.');
+    // A captured note is not opened, so Recents does not list it (D105); the Folders tree does.
     await page.locator('button[aria-label="Notes"]:visible').first().click();
-    await expect(page.getByRole('tabpanel').getByRole('button', { name: title })).toBeVisible();
+    const panel = page.getByRole('complementary', { name: 'Note list' });
+    await panel.getByRole('tab', { name: 'Folders' }).click();
+    await panel.getByRole('button', { name: /^Inbox, / }).click();
+    await expect(panel.getByRole('button', { name: title })).toBeVisible();
     await deleteNotes(page, request, [`Inbox/${title}.md`]);
   });
 });

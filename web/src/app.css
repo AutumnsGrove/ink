@@ -2257,6 +2257,9 @@ pre.mermaid {
   color: var(--ink-faint);
   font: 13px / 1.4 var(--font-ui);
 }
+.show-more {
+  margin: 8px 12px 12px;
+}
 .tag-filter {
   display: flex;
   align-items: center;

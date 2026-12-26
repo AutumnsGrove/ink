@@ -761,3 +761,16 @@ a folder on the filesystem (so CameraSync's journal transcripts upload themselve
   decision and PR; the early D36 agent.
 
 → D104.
+
+## Round 33 — 2026-12-25 — the Notes panel's flat tab
+
+Seen in the sidebar and said directly:
+
+> "the notes view on the sidebar. it has the three tabs, two of which make sense but the one that just
+> shows a little bit of everything? in a row? feels strange"
+
+Asked which tab it was via the qna tool (previews of all three): "Notes (flat list)". Asked what the panel
+should be instead: "Flat tab becomes Recents", with the note: "maybe we just show like 15 and have it
+paginated or something?"
+
+→ D105: Recents / Folders / Tags, Recents device-local and paginated 15 at a time; tag drill-down in Tags.

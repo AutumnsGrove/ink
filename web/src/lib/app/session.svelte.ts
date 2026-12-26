@@ -20,6 +20,7 @@ import {
 } from './conflict';
 import type { LoadedAttachment } from '../attachments';
 import { parseFrontmatter, removeProperty, setProperty, tidyFrontmatter } from '../frontmatter';
+import { parseNoteRecents, pushNoteRecent, type NoteRecent } from './recents';
 import { deleteFootnote } from '../markdown/footnotes';
 import { createLinkResolver, type LinkFile, type LinkResolver } from '../markdown/resolve';
 import {
@@ -118,7 +119,7 @@ export type ScreenName =
 
 export type { ConflictKind, ConflictView } from './conflict';
 
-export type NoteTab = 'notes' | 'folders' | 'tags';
+export type NoteTab = 'recents' | 'folders' | 'tags';
 
 const SAVE_DEBOUNCE_MS = 500;
 const DAILY_SETTINGS_KEY = 'ink-daily-settings';
@@ -126,6 +127,7 @@ const CAPTURE_DEST_KEY = 'ink-capture-dest';
 const SIZING_KEY = 'ink-device-sizing';
 const PINS_KEY = 'ink-palette-pins';
 const RECENTS_KEY = 'ink-palette-recent';
+const NOTE_RECENTS_KEY = 'ink-note-recents';
 /** The commands the switcher offers under a note query when the box is empty (as the mockup draws it). */
 export const SWITCHER_COMMAND_IDS = [
   'new',
@@ -224,7 +226,7 @@ export class InkSession {
   drawer = $state<false | { kind: 'notes' | 'links' }>(false);
   /** Tag filter from the note list's Tags tab (D89); null when showing every note. */
   tagFilter = $state<string | null>(null);
-  noteTab = $state<NoteTab>('notes');
+  noteTab = $state<NoteTab>('recents');
   syncDot = $state<SyncDot>('saved');
   /** Why the last sync failed, in words safe for Settings > Sync (issue #35). */
   syncReason = $state<string | null>(null);
@@ -320,6 +322,8 @@ export class InkSession {
   overlay = $state<'switcher' | 'palette' | null>(null);
   palettePins = $state<string[]>([]);
   paletteRecents = $state<string[]>([]);
+  /** The Notes panel's Recents tab: notes opened on this device, newest first (D105). */
+  noteRecents = $state<NoteRecent[]>([]);
 
   // --- capture, daily notes and the slip box (D42, D74, D75) -------------------------------------------
   captureOpen = $state(false);
@@ -973,6 +977,7 @@ export class InkSession {
     }
     this.currentPath = path;
     this.noteIdentity++;
+    this.recordNoteRecent(path);
     this.applySizing();
     this.content = content;
     this.savedContent = this.content;
@@ -1285,11 +1290,11 @@ export class InkSession {
     return { path, title: titleOf(path), content };
   }
 
-  /** Filters the Notes list to one tag; selecting the same tag again clears it (D89). */
+  /** Filters the Tags tab's list to one tag; selecting the same tag again clears it (D89, D105). */
   selectTag(tag: string): void {
     const next = tag.toLowerCase();
     this.tagFilter = this.tagFilter === next ? null : next;
-    this.noteTab = 'notes';
+    this.noteTab = 'tags';
   }
 
   clearTagFilter(): void {
@@ -1439,6 +1444,23 @@ export class InkSession {
     const storage = this.listStorage();
     this.palettePins = readList(storage, PINS_KEY);
     this.paletteRecents = readList(storage, RECENTS_KEY);
+    try {
+      this.noteRecents = parseNoteRecents(storage ? storage.getItem(NOTE_RECENTS_KEY) : null);
+    } catch {
+      this.noteRecents = [];
+    }
+  }
+
+  /** Logs an open for the Recents tab, per device in storage; storage refusing only loses persistence. */
+  private recordNoteRecent(path: string): void {
+    this.noteRecents = pushNoteRecent(this.noteRecents, path, Date.now());
+    const storage = this.listStorage();
+    if (!storage) return;
+    try {
+      storage.setItem(NOTE_RECENTS_KEY, JSON.stringify(this.noteRecents));
+    } catch {
+      // storage full or refused: the list still holds this session's opens
+    }
   }
 
   /** Re-reads the replica's notes into the search index; cheap enough to run after a local write. */
