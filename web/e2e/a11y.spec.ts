@@ -148,3 +148,22 @@ test('axe: history, trash, device storage and first sync are clean', async ({ pa
   await expect(page.getByRole('heading', { name: 'Trash', exact: true })).toBeVisible();
   await axe(page);
 });
+
+test('axe: the graph, its card and the list view are clean', async ({ page }) => {
+  await openApp(page);
+  await goTo(page, 'Graph');
+  await expect(page.getByRole('heading', { level: 1, name: 'Graph' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Note graph:/ })).toBeVisible();
+  await axe(page);
+
+  // The list view is the accessible table; a row's card sits under it.
+  await page.getByRole('switch', { name: 'List view' }).click();
+  await page.getByRole('table').getByRole('button', { name: 'Slow software' }).click();
+  await expect(page.getByRole('region', { name: 'Selected note' })).toBeVisible();
+  await axe(page);
+
+  // The canvas with a card over it.
+  await page.getByRole('switch', { name: 'List view' }).click();
+  await expect(page.getByRole('img', { name: /^Note graph:/ })).toBeVisible();
+  await axe(page);
+});
