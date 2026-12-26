@@ -2029,7 +2029,7 @@ transcripts upload themselves, with a menu bar that says what is syncing) and Q&
 
 ## D105 — The Notes panel's flat list becomes Recents (D103 follow-up)
 
-Settled 2026-12-25 from her note on the Notes panel (qa round 32): of the three tabs — Notes (a flat list
+Settled 2026-12-25 from her note on the Notes panel (qa round 33): of the three tabs — Notes (a flat list
 of every note), Folders and Tags — the flat list "just shows a little bit of everything in a row" and felt
 strange. The two browse views stay; the flat tab becomes Recents.
 
