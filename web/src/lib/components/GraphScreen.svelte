@@ -32,6 +32,8 @@
   let showSuggestions = $state(false);
   let filter = $state('');
   let suggestions = $state<{ path: string; score: number }[]>([]);
+  /** The note those suggestions were fetched for; anything else on screen ignores them. */
+  let suggestionsFor = $state<string | null>(null);
 
   // The device's own graph, read from the replica whenever the screen opens or the replica changes (D107).
   $effect(() => {
@@ -58,9 +60,20 @@
   });
   const styles = $derived(folderStyles(folders.map((f) => f.folder)));
 
-  /** Which note "Around a note" is drawn around: chosen in the card, else the open note. */
+  /** The note "Around a note" would start from right now: the selected one, else the open one. */
+  const localCandidate = $derived.by(() => {
+    for (const p of [selected, session.currentPath]) {
+      if (p && graph.nodes.some((n) => n.path === p)) return p;
+    }
+    return null;
+  });
+  /**
+   * Which note the local scope is drawn around: the one picked when the scope opened, fixed until it
+   * closes, so selecting a neighbour shows its card instead of re-centring the picture (pi-review on #56).
+   */
   const anchor = $derived.by(() => {
-    for (const p of [localAnchor, selected, session.currentPath]) {
+    if (scope !== 'local') return null;
+    for (const p of [localAnchor, localCandidate]) {
       if (p && graph.nodes.some((n) => n.path === p)) return p;
     }
     return null;
@@ -86,17 +99,19 @@
   /** The note the card shows, when it is part of what is drawn. */
   const selNode = $derived<GraphNode | null>(scoped.nodes.find((n) => n.path === selected) ?? null);
 
-  // Suggested links for the selected note only, from the meaning index (D100, D107). Online only.
+  // Suggested links for the selected note only, from the meaning index (D100, D107). Online only, and
+  // the results are keyed to the note they were asked for so a new selection never shows the old ones
+  // while its own request is in flight (pi-review on #56).
   $effect(() => {
     const path = selected;
     const on = showSuggestions;
-    if (!on || !path || session.screen !== 'graph') {
-      suggestions = [];
-      return;
-    }
+    suggestions = [];
+    suggestionsFor = null;
+    if (!on || !path || session.screen !== 'graph') return;
     let live = true;
     void session.relatedFor(path, 5).then((list) => {
       if (!live) return;
+      suggestionsFor = path;
       suggestions = list.map((r) => ({ path: r.path, score: r.score }));
     });
     return () => {
@@ -104,9 +119,9 @@
     };
   });
 
-  /** Suggestions that are live in this scope and not already linked either way. */
+  /** Suggestions that are live in this scope, for this note, and not already linked either way. */
   const shownSuggestions = $derived.by(() => {
-    if (!selNode) return [];
+    if (!selNode || suggestionsFor !== selNode.path) return [];
     const linked = new Set([
       ...(scoped.out[selNode.path] ?? []),
       ...(scoped.inn[selNode.path] ?? []),
@@ -166,9 +181,10 @@
   }
 
   function setScope(next: 'vault' | 'local'): void {
-    if (next === 'local' && !anchor) return;
+    if (next === 'local' && !localCandidate) return;
+    // Opening the local scope anchors to the note in hand now, never to a previous visit's anchor.
+    localAnchor = next === 'local' ? localCandidate : null;
     scope = next;
-    if (next === 'local') localAnchor = anchor;
     resetZoom();
   }
 
@@ -303,7 +319,7 @@
           <button
             type="button"
             aria-pressed={scope === 'local'}
-            disabled={!anchor}
+            disabled={!localCandidate}
             onclick={() => setScope('local')}
           >
             Around a note
