@@ -1109,6 +1109,36 @@ func TestListNotesHidesTheAppFolder(t *testing.T) {
 	}
 }
 
+// Regression (pi-review on #56): the device graph leaves _ink/ out (D47, D107), so GET /api/graph must
+// too — the app folder is not a note in the graph, in either direction.
+func TestGraphHidesTheAppFolder(t *testing.T) {
+	s := newTestStore(t)
+	eng, _ := newTestEngine(s)
+	ctx := context.Background()
+	seed := []struct {
+		id            int64
+		path, content string
+	}{
+		{1, "_ink/settings.md", "---\ntimezone: America/New_York\nday_start: 0\n---\n\nSee [[thought]].\n"},
+		{2, "Inbox/thought.md", "A fleeting thought that points at [[_ink/settings]].\n"},
+	}
+	for _, n := range seed {
+		if res := pushOne(t, eng, "dev1", n.id, sync.Op{Kind: sync.KindCreate, Path: n.path, Content: n.content}); res.Result != sync.ResultOK {
+			t.Fatalf("seed %s: %+v", n.path, res)
+		}
+	}
+	nodes, edges, err := s.Graph(ctx)
+	if err != nil {
+		t.Fatalf("Graph: %v", err)
+	}
+	if len(nodes) != 1 || nodes[0].Path != "Inbox/thought.md" {
+		t.Fatalf("graph nodes = %+v, want only Inbox/thought.md", nodes)
+	}
+	if len(edges) != 0 {
+		t.Fatalf("graph edges = %+v, want none touching _ink/", edges)
+	}
+}
+
 func TestAliasTargetsIndexAndBacklinks(t *testing.T) {
 	s := newTestStore(t)
 	eng, _ := newTestEngine(s)

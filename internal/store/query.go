@@ -360,10 +360,13 @@ func (s *Store) Links(ctx context.Context, path string) ([]LinkRow, []Backlink, 
 }
 
 // Graph returns every live note as a node (with its tags) and every resolved link between live notes as
-// an edge, sorted by path for deterministic output.
+// an edge, sorted by path for deterministic output. `_ink/` is the vault's app folder (D47, D75), not a
+// note in the graph — the device's graph leaves it out, so the server does too (D107).
 func (s *Store) Graph(ctx context.Context) ([]GraphNode, []GraphEdge, error) {
 	rows, err := s.readers.QueryContext(ctx, `
-		SELECT path FROM files WHERE deleted = 0 AND kind = 'note' ORDER BY path`)
+		SELECT path FROM files
+		WHERE deleted = 0 AND kind = 'note' AND substr(path, 1, 5) <> '_ink/'
+		ORDER BY path`)
 	if err != nil {
 		return nil, nil, fmt.Errorf("store: graph nodes: %w", err)
 	}
@@ -389,7 +392,9 @@ func (s *Store) Graph(ctx context.Context) ([]GraphNode, []GraphEdge, error) {
 	edgeRows, err := s.readers.QueryContext(ctx, `
 		SELECT l.src_path, l.dst_path, l.kind FROM links l
 		JOIN files sf ON sf.path = l.src_path AND sf.deleted = 0 AND sf.kind = 'note'
+		  AND substr(sf.path, 1, 5) <> '_ink/'
 		JOIN files df ON df.path = l.dst_path AND df.deleted = 0 AND df.kind = 'note'
+		  AND substr(df.path, 1, 5) <> '_ink/'
 		ORDER BY l.src_path, l.dst_path, l.kind`)
 	if err != nil {
 		return nil, nil, fmt.Errorf("store: graph edges: %w", err)
