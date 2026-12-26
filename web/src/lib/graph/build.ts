@@ -44,7 +44,8 @@ export function buildGraph(
   index: readonly LinkIndexRecord[],
   attachments: readonly AttachmentRecord[],
 ): Graph {
-  const live = notes.filter((n) => !n.deleted && liveNote(n.path));
+  const liveAll = notes.filter((n) => !n.deleted);
+  const live = liveAll.filter((n) => liveNote(n.path));
   if (live.length === 0) return { nodes: [], links: [], out: {}, inn: {} };
   const byPath = new Map(index.map((r) => [r.path, r]));
   const nodes: GraphNode[] = live
@@ -57,9 +58,11 @@ export function buildGraph(
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const livePaths = new Set(nodes.map((n) => n.path));
 
-  // The resolver sees every live file, notes and attachments, exactly as the device link index does.
+  // The resolver sees every live file, notes (including `_ink/`, so a bare name resolves where the
+  // server's resolver sends it) and attachments — then `_ink/` nodes and any edge touching them drop out
+  // (D107, pi-review on #56).
   const files: LinkFile[] = [];
-  for (const n of nodes)
+  for (const n of liveAll)
     files.push({ path: n.path, kind: 'note', aliases: byPath.get(n.path)?.aliases ?? [] });
   for (const a of attachments) if (!a.deleted) files.push({ path: a.path, kind: 'attachment' });
   const resolver = createLinkResolver(files);

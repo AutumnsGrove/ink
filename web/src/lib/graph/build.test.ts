@@ -114,6 +114,21 @@ describe('buildGraph', () => {
     expect(g.links).toEqual([]);
   });
 
+  it('bad: an _ink/ file shadows a bare name during resolution, as it does on the server', () => {
+    // pi-review on #56: the server resolves against every live file, including _ink/, so [[settings]]
+    // lands on _ink/settings.md and the edge is dropped. The device must resolve the same way, or it
+    // would draw a link the server does not have.
+    const notes = [
+      note('_ink/settings.md', '---\ntimezone: America/New_York\n---\n'),
+      note('journal/sub/settings.md', 'A deeper note with the same name.'),
+      note('Inbox/note.md', 'A bare link to [[settings]].'),
+    ];
+    const g = buildGraph(notes, [index('Inbox/note.md', ['settings'])], []);
+    expect(g.nodes.map((n) => n.path)).toEqual(['Inbox/note.md', 'journal/sub/settings.md']);
+    expect(g.links).toEqual([]);
+    expect(g.out['Inbox/note.md']).toEqual([]);
+  });
+
   it('sad: an empty vault is an empty graph', () => {
     expect(buildGraph([], [], [])).toEqual({ nodes: [], links: [], out: {}, inn: {} });
   });
