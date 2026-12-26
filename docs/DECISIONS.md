@@ -2101,8 +2101,13 @@ counted first (1,200 notes, 2,147 resolved links, 468 notes with no links at all
 - **Suggested links are for the selected note only**, her call: when the toggle is on and a note is
   selected, the card asks `GET /api/related` and draws the dashed amber edges to its closest notes
   (online only; hidden offline or with no index built). The whole-vault suggestion edge set (D23) stays
-  out of S7. Accepting one appends `[[Target]]` as its own line at the end of the note as an ordinary edit
-  — one version, undoable in history.
+  out of S7. The results are keyed to the note they were asked for and cleared before each new request,
+  so one note's suggestions never sit on another's card (pi-review on #56). Accepting one appends a
+  wikilink to the target note as its own line at the end as an ordinary edit — one version, undoable in
+  history. The link is written in the form that resolves back to that note from the source (the bare
+  title when it is unique, else the vault path, the picker's rule) and refused when no form does (a
+  shared title, an attachment of the same name, `[]|#^` in the title): the suggestion never lands on a
+  different note.
 - **Orphans** (no link either way) are a chip in Help me connect, **off by default**, her call: 468 of
   1,200 notes are orphans on the real vault.
 - **Nothing to draw yet** is drawn as the mockup draws it: one note is a single lit point and a sentence
@@ -2111,6 +2116,9 @@ counted first (1,200 notes, 2,147 resolved links, 468 notes with no links at all
 - **Click selects, the card opens.** The mockup says "click for a card" with Open note in it; BUILD's
   "click-to-open" loses to the UI spec. The card shows title, folder, tags when held, links out and in,
   and the actions Open note, Show 1 hop, Close.
+- **The server's graph leaves `_ink/` out too** (pi-review on #56): `store.Graph` now filters the app
+  folder the way `ListNotes` and search already do, so `GET /api/graph` and the device's graph name the
+  same notes on a vault that has saved daily settings.
 - **The canvas is one labelled image, the List view is the accessible path.** One focusable element per
   node in 1,200 would be no use to anyone: the SVG carries `role="img"` and a summary label, and the List
   view (Note, Folder, Out, In) is the keyboard and screen-reader equivalent (BUILD's accessible list
