@@ -267,7 +267,7 @@ vault-relative with `/` separators, each segment URL-escaped.
 | `GET /api/search?q=&folder=&tag=&limit=` | identity | FTS5 bm25: `{results:[{path, title, snippet, score}]}`; snippet markers `[...]`. |
 | `GET /api/tags` | identity | `{tags:[{tag, count}]}` |
 | `GET /api/links/{path}` | identity | `{outgoing:[{dst_raw, dst_path, kind}], backlinks:[{path, kind}]}` |
-| `GET /api/graph` | identity | `{nodes:[{path, title, folder, tags}], edges:[{source, target, kind}]}` — resolved links only. |
+| `GET /api/graph` | identity | `{nodes:[{path, title, folder, tags}], edges:[{source, target, kind}]}` — resolved links only; live notes outside `_ink/` (D107). |
 | `GET /api/index/links` | identity | `{notes:[{path, aliases:[...], links:[{dst_raw, kind}]}]}` — every live note's raw links and aliases for the device-side link index (S5, D89); no-store, gzip-able. |
 | `GET /api/versions/{path}` | identity | `{versions:[{id, hash, size, ts, device, kind, parent_hash}]}`, newest first. |
 | `GET /api/contents/{hash}` | identity | Raw bytes of any stored note version (`text/markdown; charset=utf-8`) — the merge base/head/incoming. |
@@ -758,6 +758,34 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   agreed budget (measure and record — e.g. under 500 ms for ~2,100 nodes); `/api/graph` shape test; an
   accessible list fallback for the canvas; axe green.
 - **Gates**: graph look/feel mockup approved before code.
+- **Landed 2026-12-26** (D107, qa round 35): the mockup approved as drawn. `web/src/lib/graph` —
+  `build.ts` (the graph from the replica's notes and link index, resolved with the same resolver as the
+  backlinks, D89; sorted nodes, one undirected edge per pair, out/in, orphans, 1-hop local graph),
+  `layout.ts` (one d3-force layout for the vault and the local graph: fixed seed LCG, sorted phyllotaxis
+  start, `d3-force` 3.0.1 + `d3-zoom` 3.0.1 in the STACK row, runs to completion with no animation),
+  `style.ts` (a colour and shape per full folder path by sorted order; node radius by degree), `accept.ts`
+  (a wikilink to the selected note appended as its own line at the end of the note, in the form that
+  resolves back to that note — bare title when unique, else the vault path — refused otherwise);
+  `GraphScreen.svelte` replacing the
+  placeholder (side panel: Whole vault / Around a note, the filter box on the switcher's fuzzy ranking,
+  folder legend toggles, Suggested links and Orphans chips, Show labels and List view; the SVG canvas as
+  one labelled image with d3-zoom pan/pinch, hover highlight, select-to-card with Open note / Show 1 hop /
+  Close; the List view table as the accessible fallback; the one-note and empty states as drawn;
+  `data-noswipe` on the canvas); suggestions are the selected note's closest notes from `GET /api/related`
+  (online only) and one tap adds the link through the ordinary edit path. **Measured** (`scripts/measure-
+  graph.mjs`, synthetic graph at the real vault's shape — 1,200 notes, 959 links, 468 orphans, five folders,
+  8% cross-folder — and at the 2,100-node budget case; median of 3, Node 26 on the laptop): **~249 ms**
+  real-vault shape and **~468 ms** at 2,100 nodes, under the 500 ms budget, after tuning (150 ticks with
+  `alphaDecay` raised to reach d3's `alphaMin` in 150 instead of 300, `forceManyBody.theta` 1.5, the
+  collide 26 pass as 20 ticks after the force loop instead of on every tick). Vitest: build/local/orphans/
+  accept/style plus the determinism snapshot (`__snapshots__/layout.test.ts.snap`), the GraphScreen empty
+  states; Playwright `graph.spec.ts` on Chromium, WebKit and the phone (draw, card → Open note, list view
+  matches `GET /api/graph` for the same vault, 1-hop local and a note with no links, filter and folder
+  toggles, orphan ring, suggestion → one-tap link reaching the server); axe on the canvas, the card and
+  the list view; walker green. `/api/graph` stays the server shape (its test from S3 stands) and now
+  leaves `_ink/` out and drops self-links like the device graph (`TestGraphHidesTheAppFolder`,
+  `TestGraphDropsSelfLinks`, `TestGraphResolvesLikeTheDevice`); both resolvers see the same files, so a
+  bare name shadowed by an `_ink/` file resolves the same way on each side (pi-review on #56).
 
 ### S3c — Attachments pass
 

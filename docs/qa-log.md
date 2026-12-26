@@ -783,3 +783,26 @@ up more room on the bar than she wanted. Shown four cuts at 18 and 22 pt on dark
 words stay for the busy states: "Icon-only always".
 
 → D106.
+
+## Round 35 — 2026-12-26 — the S7 graph gates and plan review
+
+Asked via the qna tool with previews after the #55 deploy started and the Plan/S7 review was presented
+(the mockup's three `ask` questions, two findings from counting the real vault, and the full step list):
+
+- **Graph mockup:** "Approved as drawn" — the gate for S7 (side panel with scope, folders, Help me connect
+  and Display; the zoomable canvas with a card; the List view).
+- **Folder grouping:** "Full folder path" — the real vault is 1,198 notes under `Journal/` (814 at the
+  root, 266 in `Journal/2026 Autumn…`, 85 in `Journal/2025 Autumn…`, 31 in `Journal/Trans…`) and 2 in
+  `Inbox/`, so top-level grouping would colour one cluster for 1,198 notes; each folder path gets its own
+  colour and shape and cross-folder edges become the rarer, weaker ones.
+- **Suggested links:** "Selected note only" — the dashed amber lines come from `GET /api/related` for the
+  selected note (online only, no server change), not a whole-vault suggestion edge set.
+- **Accepting a suggestion:** "One tap adds [[Target]] at the end" — an ordinary edit, its own line at the
+  end of the note, one new version, undoable in history.
+- **Orphans:** "Keep, off by default" — 468 of 1,200 notes (39%) have no links at all, so the ring is a
+  toggle that starts off.
+- **One note / empty vault:** "As drawn" — a single lit point and one sentence, first run offers Write the
+  first note.
+- **S7 steps:** "Go, full list" — every step as listed, no trimming.
+
+→ D107 (the S7 graph calls).

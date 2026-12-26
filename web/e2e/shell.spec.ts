@@ -355,16 +355,12 @@ test.describe('the shell', () => {
   test('the placeholder screens are reachable and say what is coming', async ({ page }) => {
     await openApp(page);
     await openNote(page, 'Slow software');
-    // Search is a real screen since S6b (e2e/search.spec.ts); Literature and Graph still say what is coming.
-    for (const [label, heading] of [
-      ['Literature', 'Literature'],
-      ['Graph', 'Graph'],
-    ] as const) {
-      await goTo(page, label);
-      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-      await page.getByRole('button', { name: 'Back to the note', exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Slow software' })).toBeVisible();
-    }
+    // Search is a real screen since S6b (e2e/search.spec.ts) and Graph since S7 (e2e/graph.spec.ts);
+    // Literature still says what is coming.
+    await goTo(page, 'Literature');
+    await expect(page.getByRole('heading', { level: 1, name: 'Literature' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to the note', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Slow software' })).toBeVisible();
   });
 
   test('the plus button captures a new note through the sync client', async ({ page, request }) => {
