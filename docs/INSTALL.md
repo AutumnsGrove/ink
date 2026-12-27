@@ -228,10 +228,21 @@ device whose cursor is ahead of the restored head, and see the push accepted ins
 wiped. Record the date and the two numbers in `homelab/docs/ink.md`.
 
 The bundle shape changed 2026-12-25 (D102): the bundle is `ink.db` + `vault/` only and `blobs/` comes from
-`r2inkcrypt:blobs` beside it, so the next drill restores the two together. The record below predates that
-split and its bundle carried a (then empty) `blobs/` inside.
+`r2inkcrypt:blobs` beside it, so a drill restores the two together. Take a fresh backup first
+(`sudo systemctl start ink-backup.service`) so the restored state and live line up cleanly (D114).
 
-**Last drilled: 2026-12-23**, on the potato, `r170.c50a4c3`, from `ink-2026-12-23.tar.gz` (8.0K): the
+**Last drilled: 2026-12-27**, on the potato, `r338.3109759`, from `ink-2026-12-27.tar.gz` (26M, taken fresh
+that run) + `r2inkcrypt:blobs` (1,335 objects, ~4m20s from R2), restored into `~/ink-restore-drill`: the
+`vault/` + `blobs/` SHA-256 manifests matched live (1,200 files in `vault/`, all `.md`; 1,335 blobs); the
+scratch server on `127.0.0.1:18902` (`INK_OWNER_LOGIN=drill@example.test`, its own data dir, no live data
+mounted) answered `/api/sync/snapshot` matching live (epoch `103735963dca5755b5bc85c9110a64e4`, head_seq
+2664, 2,556 files, 1,200 notes, every head hash identical); the G12 check saw a fictional device at cursor
+2665 preflight `head_seq` 2664 with the same epoch, take `next_mutation_id` 1 and push two `note.create`
+ops (ids 1 and 2) — `ok, ok` at seq 2665 and 2666, both present at head_seq 2666. The scratch container and
+directory were discarded; the live box kept its 1,200 notes.
+
+**Drilled 2026-12-23** (the pre-D102 shape; its bundle carried a then-empty `blobs/` inside), on the
+potato, `r170.c50a4c3`, from `ink-2026-12-23.tar.gz` (8.0K): the
 `vault/` + `blobs/` SHA-256 manifest matched live (3 files, 3 `.md` notes); the restored server's
 `/api/sync/snapshot` matched live (head_seq 4, 3 files, same head hashes and epoch); the G12 check saw a
 device at cursor 5 preflight `head_seq` 4, take `next_mutation_id` 1 and re-push its two newer notes

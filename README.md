@@ -22,11 +22,16 @@ The display name is **Inky Letters**; the repo, module, binary and service names
   [`docs/CI.md`](docs/CI.md)
 - **Dependencies:** [`STACK.md`](STACK.md)
 
-Status: planning complete, the build brief and buildout phases settled (2026-12-19/20). Deployed on the potato on port **8902** (`homelab/docs/ink.md`) and updated from `main` by its own watcher. Landed: S1 (a way in), S9 (release cycle, Meridian, homelab), X1 (the sync spike), S3 (the data layer: SQLite store, vault, fs watcher, sync API, `snapshot`/`doctor`/`reindex`), S4/S4b (editor, shell, note menu), S6a (daily notes, capture, slip box), S8a (replica, offline shell, conflicts), S8b (on the phone: medium cache, history, trash, export, first sync) and **S10 (backups: nightly encrypted snapshot to R2, 30 days, restore runbook)**. Next: S3b (import and cutover, `v0.1.0`). pi-review is installed on the repo.
+Status: **`v1.0.0` released 2026-12-27** — live on the potato on port **8902**
+(`homelab/docs/ink.md`), deployed from `main` and updated by its own watcher. Landed: the way in and the
+release cycle (S1, S9), the sync spike and data layer (X1, S3), writing on the Mac and the phone (S4, S4b,
+S6a, S8a, S8b), backups and the real vault import (S10, S3b), the good parts (S5 links and tags, S6b
+search, switcher, palette and meaning index, S7 the graph, S3c attachments) and early desktop (S13: the
+mirror agent and the read-only reader). `v0.1.0` was tagged 2026-12-24; `v1.0.0` is tagged on `3109759`,
+the commit the deployed image was built from. Next: the later phases (S11 ask your notes, S12 ingest,
+S12b the capture door, the rest of S13). pi-review is installed on the repo.
 
 ## How to run it
-
-Nothing to run yet beyond the skeleton:
 
 ```bash
 make check        # fmt, vet, lint, tests, guard — the only command to remember
@@ -37,8 +42,11 @@ make build        # build bin/ink
 ## Layout
 
 ```
-cmd/ink/             thin entry point (serve, version; healthcheck and snapshot land with S1)
-internal/            all logic: server, (later) vault, store, sync, cli
+cmd/ink/             thin entry point (serve, version, healthcheck, snapshot, reindex, doctor, import, embed)
+internal/            all logic: server, vault, store, sync, cli, importer, agent, meaning, embedder, config
 web/                 SvelteKit PWA, built into internal/webui/dist and embedded
+mac/                 InkySync (menu bar mirror) and InkyLetters (SwiftUI reader)
+deploy/              install, watcher, backup, Meridian tile snippet
+scripts/             measurement and repo helpers
 docs/                build brief, research, decisions, qa log, standards, testing, CI
 ```

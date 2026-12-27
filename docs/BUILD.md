@@ -829,6 +829,15 @@ land in. "Done when" is the gate — a slice is not done because the code exists
 - `v1.0.0` tag on a green `main`, GitHub release notes saying what it does and does not, image digest named,
   homelab changelog line, service doc status moved to production, the four drills re-run (`/healthz`, the
   tile, an update, a restore).
+- **Landed 2026-12-27** (D114): `r338.3109759` deployed on the potato (image
+  `sha256:81991eb92157d01265404079ca3484b6843fdb161dce26daad47125338795266`); `v1.0.0` tagged on
+  `3109759`, the commit the image was built from, with GitHub release notes saying what it does and does
+  not + the digest; homelab README changelog line (plus the missing 2026-12-26 lines for r300/r315) and
+  `docs/ink.md` status moved to **Production**; the four drills re-ran — `/healthz` → `r338.3109759`, the
+  watcher update `status: ok`, the Meridian tile (build `r338.3109759`, backup vital ok, control ok), the
+  restore from a fresh `ink-2026-12-27.tar.gz` + 1,335 blobs (vault and blob manifests identical to live;
+  restored snapshot matched live at epoch `103735963dca5755b5bc85c9110a64e4`, head_seq 2664, 2,556 files,
+  1,200 notes; G12 cursor-ahead re-push `ok, ok`); baseline 11.45 MiB.
 
 ## Phase 7 — Later
 
