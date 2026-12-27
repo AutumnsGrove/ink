@@ -127,6 +127,33 @@ the sidebar footer. The reading column stays centered at 680 pt in the detail pa
 - Sidebar background is `sunk`, separated by a 1 pt `rule`; the selected row uses accent text on
   `accent-soft`, rounded 7 pt, matching the web's drawer rows.
 
+### Today and capture (M2 design, D112)
+
+The M2 slice is designed and mockup-approved in `mockups/desktop-m2.html`; it is not built yet.
+
+- **Today screen**: day header with prev/next pager (`Saturday, 26 December`), mono path
+  `Journal/YYYY/YYYY-MM-DD.md`, then the web's two-column cards: left column **Captured today** (the
+  `- HH:MM text` entries parsed from the note, plus an `Add to today` accent button that opens capture
+  with Today selected) above the **Body** card (the note body read-only in M2); right column the month
+  calendar card with a dot on days that have a `Journal/YYYY/YYYY-MM-DD.md` note, today highlighted and the
+  current day outlined. The logical day and capture time follow `_ink/settings.md` (`timezone` default
+  `America/New_York`, `day_start` 0/3/4) with the same rule as `vault.ComputeToday`; today's file is
+  created on the first write, never on a read-only visit.
+- **Quick capture sheet**: centered modal over a dimmed screen (web parity), 590 pt wide, raised with a
+  strong rule and shadow; header `Capture` with destination pills and close; serif writing box; destination
+  line (`Journal/YYYY/YYYY-MM-DD.md` for Today, `Inbox, waits in the slip box` for Fleeting); hint
+  `⌘↩ sends. The day comes from your home time zone.`; Discard and accent Save.
+- **Destinations in M2: Today and Fleeting (Inbox).** Today appends a `- HH:MM text` capture line to the
+  daily note (continuation lines indented two spaces, leading newline only when the head is non-empty and
+  lacks one). Fleeting derives the title from the text (first line stripped of markdown/list markers, first
+  six words, collisions get ` 2`, ` 3`), writes `Inbox/<title>.md` with the `fleeting` frontmatter tag, and
+  offers the web's `Also log it in today's journal` toggle (off by default) adding
+  `- HH:MM Captured [[Title]]` to today. New note with its folder picker waits for M3.
+- **Entry points:** the `+` button in the sidebar footer (returning to the C mockup from D111), the `n`
+  shortcut, and `Add to today` on the Today screen. `⌘↩` saves. Writes are atomic temp-file + rename; the
+  Go agent uploads them as normal sync ops. Capture drafts keep like the web's kept draft (D95) if cheap
+  to include.
+
 ### Detail column (right)
 
 - **Reading mode** (now): note title + path header (`title` serif 22 pt, path mono 11 pt faint), a hairline
@@ -191,7 +218,7 @@ mark and sync state/controls), so sync status stays visible when the window is c
 | Drawer > Recents / Folders / Tags | Sidebar tabs with the same rules | **landed** M1 |
 | NoteColumn + ReadingPane | Detail reading column, tokens/type/width | **landed** M1 |
 | EditorPane + FormatBar + PropertiesPanel | SwiftUI editor, then format bar/properties | editor M3; format bar/properties later |
-| CaptureSheet | `+`/`⌘N` capture into today's note or Inbox | M2 |
+| CaptureSheet | Centered modal; `+`/`n`; Today + Fleeting (Inbox) in M2, New note later | M2 |
 | Switcher / Command palette / CommandList | `⌘K`, `⌘⇧P` | M3 |
 | SearchScreen (word + related by meaning) | `⌘⇧F` | M3 |
 | DailyScreen | `d` Today screen | M2 |
@@ -212,9 +239,10 @@ mark and sync state/controls), so sync status stays visible when the window is c
   C · Compact variant: 260 pt sidebar, brand alone up top, soft-pill Recents/Folders/Tags tabs, sidebar
   footer sync state, centered 680 pt reading column. Pure logic in `InkyLettersCore` (TagParser,
   FolderTree, NoteRecents) with Swift Testing checks. New note (`+`) waits for M2.
-- **M2 — Today and capture (before general editing):** the Today/daily-note screen and the quick capture
-  sheet writing into today's note or `Inbox/` (D110). This is the first write path, using the same
-  debounced atomic saves; general editing is still M3.
+- **M2 — Today and capture (designed, not built, D110/D112):** Today screen with Captured today, Body
+  and month calendar; centered quick capture modal with **Today** and **Fleeting (Inbox)** destinations
+  (New note waits for M3). This is the first write path, using atomic temp-file + rename; general editing
+  is still M3. Mockup: `mockups/desktop-m2.html`.
 - **M3 — General editing and the rest of navigation:** the SwiftUI note editor with atomic saves, new
   note, Reading/Editing toggle (`e`), note menu; then search, quick switcher, graph, backlinks, slip box,
   settings, history and trash. Attachments join after editing lands (D110): extend the Go agent to mirror
@@ -258,6 +286,8 @@ Settled 2026-12-26 (Q&A round 38, D110):
   centered in the detail pane on wide windows.
 - **Live preview:** native SwiftUI styling first, then reassess TextKit 2 vs an embedded editor.
 - **Post-M1 order:** Today + capture before general editing; attachments after editing lands.
+- **M2 design (round 40, D112):** Today as drawn (cards + calendar); centered capture modal; destinations
+  Today + Fleeting (Inbox), New note later. Designed and mockup-approved; not built yet.
 - **Sync:** stay with the Go agent until M4, then a Swift sync client held to shared fixtures replaces its
   sync role.
 - **Menu bar:** the desktop app absorbs `InkySync`'s menu-bar extra (one app, window + menu bar extra).
@@ -266,7 +296,6 @@ Settled 2026-12-26 (Q&A round 38, D110):
 Still open (settle when the milestone gets there):
 
 1. **Shared sync fixtures:** where the JSON cases live and which client tests consume them before M4.
-2. **Capture UX:** exact quick capture sheet and Today screen details; mockup before building.
-3. **Attachment mirroring details:** which types/sizes, full mirror vs on-demand, when M3 reaches
+2. **Attachment mirroring details:** which types/sizes, full mirror vs on-demand, when M3 reaches
    attachments.
-4. **Menu-bar extra specifics:** what controls live there once the desktop app absorbs it.
+3. **Menu-bar extra specifics:** what controls live there once the desktop app absorbs it.
