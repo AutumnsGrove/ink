@@ -164,6 +164,13 @@ public enum TagParser {
                     continue
                 }
                 i += 2
+            } else if c == "[" {
+                let (_, end, ok) = mdlinkTarget(chars, from: i + 1)
+                if end > 0 && ok {
+                    i = end
+                    continue
+                }
+                i += 1
             } else if c == "]", i + 2 < chars.count, chars[i + 1] == "(" {
                 if let end = findClosing(chars, from: i + 2, pair: ")") {
                     i = end
@@ -193,6 +200,37 @@ public enum TagParser {
             i += count
         }
         return nil
+    }
+
+    /// Reads a markdown link destination after `[text](...)` the way Go's `mdlinkTarget` does. Internal
+    /// vault targets return ok = true so the whole link (including visible text) is skipped; external,
+    /// anchor and mailto links return ok = false so their visible text is still scanned for tags.
+    private static func mdlinkTarget(_ chars: [Character], from: Int) -> (dest: String, end: Int, ok: Bool) {
+        guard from < chars.count,
+              let closeText = chars[from...].firstIndex(of: "]") else {
+            return ("", 0, false)
+        }
+        let afterText = closeText + 1
+        guard afterText < chars.count, chars[afterText] == "(",
+              let closeParen = chars[(afterText + 1)...].firstIndex(of: ")") else {
+            return ("", 0, false)
+        }
+        let inner = String(chars[(afterText + 1)..<closeParen]).trimmingCharacters(in: .whitespaces)
+        var dest = ""
+        if inner.hasPrefix("<") {
+            if let gt = inner.firstIndex(of: ">"), gt > inner.startIndex {
+                dest = String(inner[inner.index(after: inner.startIndex)..<gt])
+            }
+        } else if let whitespace = inner.firstIndex(where: { $0 == " " || $0 == "\t" }) {
+            dest = String(inner[..<whitespace])
+        } else {
+            dest = inner
+        }
+        let next = closeParen + 1
+        if dest.isEmpty || dest.hasPrefix("#") || dest.contains("://") || dest.hasPrefix("mailto:") {
+            return (dest, next, false)
+        }
+        return (dest, next, true)
     }
 
     private static func findClosing(_ chars: [Character], from: Int, pair: String) -> Int? {

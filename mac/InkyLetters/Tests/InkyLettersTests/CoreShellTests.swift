@@ -51,6 +51,29 @@ private func note(_ path: String, title: String? = nil, tags: [String] = []) -> 
         #expect(TagParser.tags(in: content) == ["real"])
     }
 
+    @Test func matchesSharedConformanceFixtureTags() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fixture = repoRoot.appendingPathComponent("internal/vault/testdata/conformance.json")
+        struct Fixture: Decodable { let parse: [Case] }
+        struct Case: Decodable {
+            let name: String
+            let content: String
+            let tags: [String]
+        }
+        let parsed = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: fixture))
+        for testCase in parsed.parse {
+            #expect(
+                TagParser.tags(in: testCase.content) == testCase.tags,
+                "conformance case: \(testCase.name)"
+            )
+        }
+    }
+
     @Test func countsTagsHighestFirstThenName() {
         let notes = [
             note("a.md", tags: ["b", "a"]),
