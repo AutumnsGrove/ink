@@ -922,4 +922,7 @@ The real vault drew as 8 clusters (Journal/2024 345, Journal/2025 331, Journal/2
 Journal/2026 138, Journal/2025 Auto 85, Journal/Trans 31, Inbox 2, Journal 2 — 1,200 notes), with 593
 orphans as tiny grey dots. The D113 look stands as built; no follow-up asked.
 
+Note: D113 said the real vault's folders become 7 clusters; the count is 8 (the list above). The rule
+stands, only the number was off — corrected in D115.
+
 → D113 (confirmed on the real vault).

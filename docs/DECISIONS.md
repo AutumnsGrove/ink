@@ -2289,3 +2289,13 @@ Settled 2026-12-27 (R, qna). Three calls the R brief did not settle, made while 
 
 Recorded: homelab `docs/ink.md` (status line, "Release `v1.0.0` and the four drills", the Backups drill
 record) and the ink repo's `docs/INSTALL.md` ("Last drilled").
+
+## D115 — D113's cluster count: the real vault draws 8 clusters, not 7
+
+Settled 2026-12-27, after pi-review read qa round 43 back against D113. D113 said "the real vault's 23
+folders become 7 clusters (`Journal/2024`, `Journal/2025`, `Journal/2026`, `Inbox`, …)" — the list was
+illustrative and the count was an undercount. With the top-two-segment rule applied to the vault's actual
+folders, the graph draws **8** clusters: `Journal/2024` (345), `Journal/2025` (331), `Journal/2026 Auto`
+(266), `Journal/2026` (138), `Journal/2025 Auto` (85), `Journal/Trans` (31), `Journal` (2) and `Inbox` (2)
+— 1,200 notes. The rule itself (D113) stands; only the "7" was wrong. Counted from `~/ink/data/vault` on
+the potato and from her screenshot of the live Graph screen (qa round 43).
