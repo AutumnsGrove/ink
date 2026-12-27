@@ -763,7 +763,8 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   backlinks, D89; sorted nodes, one undirected edge per pair, out/in, orphans, 1-hop local graph),
   `layout.ts` (one d3-force layout for the vault and the local graph: fixed seed LCG, sorted phyllotaxis
   start, `d3-force` 3.0.1 + `d3-zoom` 3.0.1 in the STACK row, runs to completion with no animation),
-  `style.ts` (a colour and shape per full folder path by sorted order; node radius by degree), `accept.ts`
+  `style.ts` (a colour and shape per full folder path by sorted order; node radius by degree; superseded
+  by the D113 rework below), `accept.ts`
   (a wikilink to the selected note appended as its own line at the end of the note, in the form that
   resolves back to that note — bare title when unique, else the vault path — refused otherwise);
   `GraphScreen.svelte` replacing the
@@ -786,6 +787,19 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   leaves `_ink/` out and drops self-links like the device graph (`TestGraphHidesTheAppFolder`,
   `TestGraphDropsSelfLinks`, `TestGraphResolvesLikeTheDevice`); both resolvers see the same files, so a
   bare name shadowed by an `_ink/` file resolves the same way on each side (pi-review on #56).
+  **Look reworked 2026-12-26** (D113, qa round 41), after she saw the r315 graph on the real vault
+  ("this feels horrible"): dots and labels are sized in CSS pixels on screen and stay that size under zoom
+  (dots 2.4 px base growing with degree to 8.5 px, local scope 4.5 px to 11 px, a transparent
+  `circle.nhit` hit target), so the whole vault is small dots and you zoom to read; clusters are the
+  folder's top two levels (the real vault's 23 folders become 7 clusters — `Journal/2024`, `Journal/2025`,
+  `Journal/2026`, `Inbox`, …), one of nine estate colours per sorted cluster, every note a circle; labels
+  draw in the local scope, whenever ≤ 40 notes are in view, and for the hovered/selected note, its
+  neighbours and filter matches; orphans are always drawn as 1.7 px grey dots and the Orphans chip only
+  rings them; cluster anchors sit on a ring at radius 620 with a light 0.10 pull, same-cluster links
+  0.55 / 45, cross-cluster 0.03 / 250, charge −85 linked / −12 orphan, no collide pass, no fit-shrink of
+  positions (the zoom transform frames the scope, capped at k 2.2); measured **~225 ms** at the real-vault
+  shape and **~419 ms** at 2,100 nodes (median of 3, `scripts/measure-graph.mjs`), snapshot repinned;
+  Playwright updated for the new DOM (`circle.ndot`, `circle.nhit`, `circle.ndot.ring`).
 
 ### S3c — Attachments pass
 

@@ -6,6 +6,7 @@
 //
 // Usage: node scripts/measure-graph.mjs   (Node strips the types of web/src/lib/graph/layout.ts)
 import { layoutGraph, TICKS } from '../web/src/lib/graph/layout.ts';
+import { clusterOf } from '../web/src/lib/graph/style.ts';
 
 /** Deterministic LCG so a rerun measures the same corpus. */
 let seed = 0x5eed;
@@ -29,10 +30,10 @@ function corpus(nodes, links, folders) {
   for (const [folder, count] of folders) {
     const scaled = Math.round((count * nodes) / total);
     for (let i = 0; i < scaled && out.length < nodes; i++) {
-      out.push({ path: `${folder}/Note ${String(out.length + 1).padStart(4, '0')}`, folder });
+      out.push({ path: `${folder}/Note ${String(out.length + 1).padStart(4, '0')}`, folder, cluster: clusterOf(folder) });
     }
   }
-  while (out.length < nodes) out.push({ path: `Inbox/Note ${String(out.length + 1).padStart(4, '0')}`, folder: 'Inbox' });
+  while (out.length < nodes) out.push({ path: `Inbox/Note ${String(out.length + 1).padStart(4, '0')}`, folder: 'Inbox', cluster: 'Inbox' });
   const picked = new Set();
   const edges = [];
   while (edges.length < links) {

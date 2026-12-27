@@ -879,3 +879,22 @@ notes, in the browser) and asked via qna:
   night after a push. i need to go to sleep" — so M2 is designed and planned only for now.
 
 → D112.
+
+## Round 41 — 2026-12-26 — the graph look after the real vault
+
+After the S7 graph deployed (`r315.390a3dd`), she looked at it on her real vault:
+
+> "this feels horrible"
+
+Asked via qna with the diagnosis (fit-shrunk positions while the dot radius stayed in layout units; 23
+folders cycling seven colours and six shapes; 334 labels on degree ≥ 4 hubs; 593 orphans in a halo):
+
+- **Whole vault:** "Small dots, zoom to read" — dot and label sizes constant on screen, labels on
+  focus/hover and when ≤ ~40 notes are in view; local scope draws bigger dots.
+- **Grouping:** "Two levels: Journal/2026, …" — cluster by the folder's top two segments so a year's month
+  folders share a colour.
+- **Orphans:** "Tiny dots always" — always drawn as tiny grey dots; the chip rings them.
+- **Shapes:** "Circles, colour only".
+- **Plan:** "Go, fix the look".
+
+→ D113.

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,15 @@ import { IdbReplica } from '../store/replica';
 import { InkSession } from '../app/session.svelte';
 import type { LinkIndexRecord, NoteRecord } from '../sync/types';
 import GraphScreen from './GraphScreen.svelte';
+
+// The canvas measures itself with ResizeObserver, which jsdom does not have (widths stay 0: the
+// component falls back to its default scale).
+class TestResizeObserver {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= TestResizeObserver;
 
 type Internals = { replica: IdbReplica };
 
@@ -148,5 +157,28 @@ describe('GraphScreen local scope and suggestions (D107, pi-review on #56)', () 
     expect(screen.queryByRole('button', { name: /Add \[\[/ })).toBeNull();
     pending.get('Notes/B.md')!([{ path: 'Notes/A.md', score: 0.71 }]);
     await waitFor(() => expect(screen.getByRole('button', { name: /Add \[\[A\]\]/ })).toBeTruthy());
+  });
+});
+
+describe('GraphScreen labels (D113, pi-review on #61)', () => {
+  const linked: LinkIndexRecord[] = [
+    { path: 'Notes/A.md', aliases: [], links: [{ dst_raw: 'B', kind: 'wikilink' }] },
+    { path: 'Notes/B.md', aliases: [], links: [] },
+  ];
+  const notes = ['A', 'B'].map((t) => ({ path: `Notes/${t}.md`, content: 'text' }));
+
+  it('sad: Show labels off draws no labels, even for the selected note and its neighbours', async () => {
+    const session = await sessionWith('graph-labels-off', notes, linked);
+    session.currentPath = 'Notes/A.md';
+    const { container } = render(GraphScreen, { props: { session } });
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: /^Note graph: 2 notes/ })).toBeTruthy(),
+    );
+    // Click A's dot: A and its neighbour B are focused, so both are labelled while labels are on.
+    await fireEvent.click(container.querySelector('circle.nhit')!);
+    await waitFor(() => expect(container.querySelectorAll('text.lbl').length).toBe(2));
+
+    await fireEvent.click(screen.getByRole('switch', { name: 'Show labels' }));
+    await waitFor(() => expect(container.querySelectorAll('text.lbl').length).toBe(0));
   });
 });

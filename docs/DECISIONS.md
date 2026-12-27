@@ -2228,3 +2228,42 @@ and stop for the night.
 - **Entry points:** the `+` in the sidebar footer (back in the C shell), `n`, and `Add to today` opening
   capture with Today preselected. Writes are atomic temp-file + rename; the Go agent uploads them.
 - **Status:** designed and mockup-approved; not built yet. `mockups/desktop-m2.html` records the frames.
+
+## D113 — The graph look after the real vault: screen-size dots, two-level clusters, circles only
+
+Settled 2026-12-26 (Q&A round 41) after the S7 graph deployed (`r315.390a3dd`) and she looked at it on the
+real vault: "this feels horrible". It supersedes the D107 clauses on folder grouping, node shapes, labels,
+orphans and fit-shrinking; the rest of D107 stands. Four causes were found before asking: positions were
+fit-shrunk into the view box while the node radius stayed in layout units (so dots drew as fat overlapping
+shapes); 23 folders cycled seven colours and six shapes because "5 folders" had been miscounted
+(`Journal/2024/<month>` ×12 plus `Journal/2025`, `Journal/2025 Auto`, `Journal/2026`, `Journal/2026 Auto`,
+`Journal/Trans/…`); 334 labels on degree ≥ 4 hubs at real scale; and 593 orphans (49%) pushed into a halo by
+everyone else's charge.
+
+- **Whole vault: small dots, zoom to read.** Dots are sized in CSS pixels on screen and stay that size at
+  every zoom: 2.4 px base growing with degree (`2.4 + √degree × 1.05`, capped at 8.5 px), larger in the
+  local scope (4.5 px base, ×1.5, capped at 11 px). A transparent hit circle (radius `max(dot + 4, 7)` px)
+  is the tap target. Layout points stay in force units; the d3-zoom transform frames them and every drawn
+  size is converted per frame through `1 / (k × pxPerUnit)`.
+- **Grouping: two levels.** A cluster is the folder's top two segments (`Journal/2024/3 - March` is
+  `Journal/2024`), so the real vault's 23 folders become 7 clusters (`Journal/2024`, `Journal/2025`,
+  `Journal/2026`, `Inbox`, …) and a year's 12 month folders share one colour. The legend, cluster hiding
+  and the cross-edge class all use it; the list view still names the full folder.
+- **Shapes: circles, colour only.** Every note is a circle; colour alone names the cluster, from the
+  estate palette (nine colours, sorted order so a vault always draws the same way).
+- **Labels:** in the local scope every note is labelled; in the whole vault labels appear when ≤ 40 notes
+  are in view, plus the hovered/selected note, its neighbours and filter matches. Show labels still turns
+  them off, including the focused note and its neighbours (a filter query still labels its matches); the
+  label halo stroke is non-scaling like the dots and edges (pi-review on #61).
+- **Orphans: tiny dots always.** A note with no links either way is always drawn as a 1.7 px grey dot, not
+  hidden; the Orphans chip rings those dots (`.ndot.ring`). The count stays in Help me connect.
+- **Layout retuned with the look:** each cluster has one anchor (de-duplicated by cluster, sorted order,
+  first at the top) on a ring (radius 620) with a light pull (0.10); same-cluster links 0.55 / 45, cross-cluster 0.03 / 250; charge −85
+  for linked notes and −12 for orphans; no collide pass (dots are a few pixels, overlap in force units means
+  nothing); no fit-shrink of positions (the zoom transform frames the scope, capped at k 2.2). Still fixed
+  seed, sorted nodes, 150 ticks, no animation, deterministic (snapshot repinned). Measured on
+  `scripts/measure-graph.mjs` (median of 3, Node 26 on the laptop): **~225 ms** at the real-vault shape
+  (1,200 notes, 959 links) and **~419 ms** at 2,100 nodes, under the 500 ms budget.
+- **Zoom:** the d3-zoom transform lives in viewBox units and Reset returns to the fit transform (never
+  identity); double-click zoom is disabled so a tap on a note selects. Dots are `circle.ndot`, hits
+  `circle.nhit` (global CSS already uses `.dot`).
