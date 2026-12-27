@@ -31,3 +31,7 @@ web/playwright-report/
 
 # mac app build output
 mac/build/
+
+# swift package build directory
+mac/InkyLetters/.build/
+mac/InkyLetters/.swiftpm/

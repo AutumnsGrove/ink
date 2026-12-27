@@ -2129,3 +2129,21 @@ counted first (1,200 notes, 2,147 resolved links, 468 notes with no links at all
   swipe-back on the phone.
 - **A filter box in the side panel** satisfies BUILD's "search/filter": the switcher's fuzzy title
   ranking dims notes that do not match and Enter selects the first match.
+
+## D108 — The desktop app starts as a native SwiftUI reader in `mac/InkyLetters`
+
+Settled 2026-12-26 (Q&A round 36) when she asked to start the desktop app on the side, slowly, as a first
+Mac app beyond menu-bar utilities.
+
+- **Swift Package plus a build script**, not an Xcode project: `mac/InkyLetters` has `Package.swift`,
+  `swift build`, a `build.sh` that assembles `mac/build/InkyLetters.app`, and tests run through `test.sh`.
+  She has Command Line Tools but not full Xcode; this works now and can be opened in Xcode later.
+- **Reader first.** A real window reads `~/InkVault` directly (`INK_VAULT` overrides the folder): a
+  searchable sidebar of `.md` notes (hidden paths and `_ink/` skipped) and the chosen note in the estate
+  palette from `web/src/app.css`. Reading only; no writes yet. The header shows the mirror agent's status
+  from `~/.config/ink-agent/status.json`.
+- **Sync ownership is decided after the reader.** The Go `inkagent` stays the sync worker for now; the app
+  treats the folder as the contract. Native Swift sync, held to the shared fixtures, is a later decision
+  (D36); attachments and `note.move` are not mirrored yet.
+- **Side branch, small PRs.** Work lands in the ink repo on its own slices with docs and tests; the UI
+  copy/design beyond this first reader is still gated by mockups (D31).

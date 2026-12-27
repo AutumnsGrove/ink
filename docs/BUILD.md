@@ -869,5 +869,8 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   menu, Sync now, Open folder, Pause, Start at login, Quit) bundling the agent, installed to
   `~/Applications`. Conflicts keep both sides as conflict copies. Still open: shared TS sync fixtures,
   attachments mirroring, and the native SwiftUI app.
+- **Landed 2026-12-26 (desktop reader, D108)**: `mac/InkyLetters` (Swift Package + build script) opens a
+  SwiftUI window on `~/InkVault`: searchable `.md` note list, note reading in the estate palette, and the
+  agent's status from `status.json`. Reader only; editing, native sync, attachments and the rest are next.
 - **Gate**: agent language and menu-bar item are hers (settled D104: Go + AppKit menu bar). Do not start
   before v1 ships; the mirror is the temporary exception for CameraSync's transcripts.
