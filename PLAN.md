@@ -323,8 +323,8 @@ Why the phases are in this order:
 | S12 | 7 | Ingest API: `POST /api/ingest` with per-service tokens; wire service docs (Sepia, pixelsort-go, Harbor, Glimmer, Outpost; order at scheduling; Harbor and Glimmer highlights land in `Literature/`, D29) | not started |
 | S12b | 7 | Capture door: its own Cloudflare Worker + queue, server poll, iOS Shortcut (D38, D40) | not started |
 | S13 | 7 | Desktop: a small sync agent mirroring a real folder, shared sync fixtures with the TS client (D36); a SwiftUI Mac app later | **mirror agent started 2026-12-26** — `internal/agent` + `cmd/inkagent` and the `mac/InkySync` menu bar app (D104): two-way notes mirror of `~/InkVault`, conflicts keep both; **desktop M1 shell parity landed 2026-12-26** (D108, D111): `mac/InkyLetters` Swift Package with the split-view sidebar (Recents/Folders/Tags), search, footer agent status and reading column; **M2 Today + capture designed** (D112, not built); shared TS fixtures, attachments mode, editing and native sync still to do |
-| R0.1 | 5 | Release `v0.1.0`: the daily driver cutover | not started |
-| R | 6 | Release `v1.0.0` | not started |
+| R0.1 | 5 | Release `v0.1.0`: the daily driver cutover | **done 2026-12-24** — `v0.1.0` tagged and released on `1464abc` after the Journal import and cutover (release notes on GitHub; homelab `docs/ink.md`) |
+| R | 6 | Release `v1.0.0` | **done 2026-12-27** — `r338.3109759` deployed on the potato (`sha256:81991eb92157d01265404079ca3484b6843fdb161dce26daad47125338795266`); `v1.0.0` tagged on `3109759` (the commit the image was built from) with a GitHub release whose notes say what it does and does not + the digest; homelab README changelog line (and the 2026-12-26 backfill) and `docs/ink.md` status moved to **Production** (D114); the four drills re-ran: `/healthz` ok, the watcher update `status: ok`, the Meridian tile (build `r338.3109759`, backup vital, control ok), the restore from `ink-2026-12-27.tar.gz` + 1,335 blobs (manifests identical to live; snapshot matched live at epoch `103735963dca5755b5bc85c9110a64e4`, head_seq 2664, 2,556 files, 1,200 notes; G12 re-push `ok, ok`); baseline 11.45 MiB |
 
 Each slice lands as a branch and a PR with docs in the same commit. Keep commits small and conventional.
 
@@ -343,8 +343,8 @@ contract on OpenRouter with `perplexity/pplx-embed-v1-0.6b`. The rest:
    language and the SwiftUI app's shape are settled when S13 is scheduled.
 3. **Ingest order**: which of Sepia, pixelsort-go, Harbor, Outpost gets wired first — decided when S12 is
    scheduled (the pitch names all four).
-4. **Attachments pass + sizes** (S3c): the AutumnsGarden attachments pass needs a size and type plan once the
-   markdown-only import has run on the test folder (G15).
+4. ~~**Attachments pass + sizes** (S3c)~~ Settled 2026-12-25 (D101): four image types + `audio/mp4`,
+   mirrored vault paths, 64 MiB cap; the real pass ran 2026-12-25 (1,356 attachments, 1,335 blobs).
 5. **Margin notes, bookmarks and the rest of the D22–D26 widening**: the slip box and note-first capture are
    in S6a, and what "append to the journal with the specific date" means is settled (the also-log toggle,
    D74), as are the capture destinations and the slip box actions (D74, D75); widget names beyond the first

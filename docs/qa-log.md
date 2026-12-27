@@ -898,3 +898,15 @@ folders cycling seven colours and six shapes; 334 labels on degree ≥ 4 hubs; 5
 - **Plan:** "Go, fix the look".
 
 → D113.
+
+## Round 42 — 2026-12-27 — the v1.0.0 release gate
+
+After the r338 deploy and the four drills passed, asked via qna:
+
+- **Tag:** "Tag v1.0.0 now" — on `3109759`, the deployed commit; the repo docs PR follows.
+- **Changelog:** "Backfill + release line" — the homelab README changelog gets the missing 2026-12-26
+  entries (r300, r315) beside the v1.0.0 line.
+- **What next:** "S11 ask your notes" — when she is ready; provider, model and scope approved at
+  scheduling.
+
+→ D114.

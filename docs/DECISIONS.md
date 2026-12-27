@@ -2267,3 +2267,25 @@ everyone else's charge.
 - **Zoom:** the d3-zoom transform lives in viewBox units and Reset returns to the fit transform (never
   identity); double-click zoom is disabled so a tap on a note selects. Dots are `circle.ndot`, hits
   `circle.nhit` (global CSS already uses `.dot`).
+## D114 — `v1.0.0`: the tag on the deployed commit, and the drill with a fresh backup
+
+Settled 2026-12-27 (R, qna). Three calls the R brief did not settle, made while cutting the release:
+
+- **The tag names the deployed commit, not later docs commits.** `v1.0.0` is on `3109759`, the commit
+  `r338.3109759` was built from, and the release notes name its digest. The docs-only commits that follow
+  (`PLAN.md`, `docs/INSTALL.md`, this entry) move `main` on; the tag stays where the image and the drills
+  were. R requires tag and image to name the same commit, so the tag is cut on that commit while it is green
+  `main` rather than on whatever `main` is when the docs land.
+- **The drill takes a fresh backup first.** The nightly backup is from 04:10 and any sync since makes the
+  restored snapshot legitimately behind live. The drill now starts with `sudo systemctl start
+  ink-backup.service` so restored == live and the numbers line up cleanly (`ink-2026-12-27.tar.gz`,
+  heartbeat `2026-12-27T18:57:51Z`), then restores the bundle and `r2inkcrypt:blobs` together (D102) into
+  `~/ink-restore-drill`.
+- **G12 with a fresh backup is simulated by a cursor above the restored head.** When the restore matches
+  live there is no device behind; the fictional `drill` device preflights `GET /api/sync/since?seq=2665`
+  against restored `head_seq` 2664 with the same epoch, takes `next_mutation_id` 1 from
+  `GET /api/sync/snapshot?device=drill`, pushes two `note.create` ops (ids 1 and 2) and sees `ok, ok` — the
+  same rule the engine tests pin (`head_seq` below the cursor → diff and re-push, never wipe).
+
+Recorded: homelab `docs/ink.md` (status line, "Release `v1.0.0` and the four drills", the Backups drill
+record) and the ink repo's `docs/INSTALL.md` ("Last drilled").
