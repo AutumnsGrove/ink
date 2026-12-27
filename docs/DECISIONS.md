@@ -2253,11 +2253,12 @@ everyone else's charge.
   estate palette (nine colours, sorted order so a vault always draws the same way).
 - **Labels:** in the local scope every note is labelled; in the whole vault labels appear when ≤ 40 notes
   are in view, plus the hovered/selected note, its neighbours and filter matches. Show labels still turns
-  them off.
+  them off, including the focused note and its neighbours (a filter query still labels its matches); the
+  label halo stroke is non-scaling like the dots and edges (pi-review on #61).
 - **Orphans: tiny dots always.** A note with no links either way is always drawn as a 1.7 px grey dot, not
   hidden; the Orphans chip rings those dots (`.ndot.ring`). The count stays in Help me connect.
-- **Layout retuned with the look:** each cluster has an anchor on a ring (radius 620, sorted order, first at
-  the top) with a light pull (0.10); same-cluster links 0.55 / 45, cross-cluster 0.03 / 250; charge −85
+- **Layout retuned with the look:** each cluster has one anchor (de-duplicated by cluster, sorted order,
+  first at the top) on a ring (radius 620) with a light pull (0.10); same-cluster links 0.55 / 45, cross-cluster 0.03 / 250; charge −85
   for linked notes and −12 for orphans; no collide pass (dots are a few pixels, overlap in force units means
   nothing); no fit-shrink of positions (the zoom transform frames the scope, capped at k 2.2). Still fixed
   seed, sorted nodes, 150 ticks, no animation, deterministic (snapshot repinned). Measured on
