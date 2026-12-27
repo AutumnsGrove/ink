@@ -2790,6 +2790,8 @@ mark {
   stroke: var(--bg);
   stroke-width: 3px;
   stroke-linejoin: round;
+  /* The halo stays 3 CSS px at every zoom, like the dots and edges (pi-review on #61). */
+  vector-effect: non-scaling-stroke;
 }
 .gtools {
   position: absolute;

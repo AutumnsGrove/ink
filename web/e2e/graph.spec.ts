@@ -19,6 +19,12 @@ test('the graph draws the vault from the device and the card opens a note', asyn
   await goTo(page, 'Graph');
   const chart = page.getByRole('img', { name: /^Note graph: \d+ notes, \d+ links?$/ });
   await expect(chart).toBeVisible();
+  // The label halo is in screen pixels at every zoom, like the dots and edges (pi-review on #61).
+  const halo = await page
+    .locator('svg.g text.lbl')
+    .first()
+    .evaluate((el) => getComputedStyle(el).getPropertyValue('vector-effect'));
+  expect(halo).toBe('non-scaling-stroke');
   // Every note is one dot and every resolved link one edge; the cluster legend is built from the vault
   // by the folder's top two levels (D113): Archive/2024/Deep and Archive/2024 are one cluster.
   expect(await page.locator('svg.g circle.ndot').count()).toBeGreaterThanOrEqual(8);
