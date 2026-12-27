@@ -18,5 +18,13 @@ rm -rf "$out"
 mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
 cp "$bin" "$out/Contents/MacOS/InkyLetters"
 cp Info.plist "$out/Contents/Info.plist"
+
+# The app icon, rendered from the master SVG at every iconset size.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+swiftc -O -o "$tmp/render_app_icon" render_app_icon.swift
+"$tmp/render_app_icon" "$root/web/static/app-icon.svg" "$tmp"
+iconutil -c icns "$tmp/AppIcon.iconset" -o "$out/Contents/Resources/AppIcon.icns"
+
 codesign --force --sign - "$out" >/dev/null 2>&1 || true
 echo "built $out"
