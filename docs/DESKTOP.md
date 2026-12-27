@@ -15,9 +15,11 @@ writer (D2); the desktop app works on the folder in front of it and syncs throug
 every other device.
 
 - **Now:** read-only reader, sync state from the running Go agent, side-track PRs into `main`.
-- **Next:** shell parity (split-view sidebar with Recents/Folders/Tags), still read-only.
-- **After:** native SwiftUI editing and saving, then navigation parity, then the sync-ownership call
-  (keep the Go agent under the app or write the Swift sync client held to the shared fixtures).
+- **Next:** M1 shell parity (split-view sidebar with Recents/Folders/Tags), still read-only, after a
+  mockup pass.
+- **Then:** M2 Today and capture (the first write path), M3 general editing and navigation parity, M4 a
+  Swift sync client held to the shared fixtures (the Go agent stays the sync engine until then) and one
+  app with the menu-bar extra (D110).
 
 ## The look and feel (from the web UI)
 
@@ -185,18 +187,18 @@ mark and sync state/controls), so sync status stays visible when the window is c
 | Shell / Rail | Mac split view sidebar (D109) | **started**, sidebar exists but simple Notes list |
 | Drawer > Recents / Folders / Tags | Sidebar tabs with the same rules | next (M1) |
 | NoteColumn + ReadingPane | Detail reading column, tokens/type/width | **started** |
-| EditorPane + FormatBar + PropertiesPanel | SwiftUI editor, then format bar/properties | M2 / later |
-| CaptureSheet | `+`/`⌘N` capture into today's note or Inbox | later |
-| Switcher / Command palette / CommandList | `⌘K`, `⌘⇧P` | later |
-| SearchScreen (word + related by meaning) | `⌘⇧F` | later |
-| DailyScreen | `d` Today screen | later |
-| SlipBox | Inbox / fleeting notes flow | later |
-| GraphScreen | `g` graph (device graph layout) | later |
-| Links / backlinks + History / Trash | reading footer / panels; restore flows | later |
+| EditorPane + FormatBar + PropertiesPanel | SwiftUI editor, then format bar/properties | editor M3; format bar/properties later |
+| CaptureSheet | `+`/`⌘N` capture into today's note or Inbox | M2 |
+| Switcher / Command palette / CommandList | `⌘K`, `⌘⇧P` | M3 |
+| SearchScreen (word + related by meaning) | `⌘⇧F` | M3 |
+| DailyScreen | `d` Today screen | M2 |
+| SlipBox | Inbox / fleeting notes flow | M3 |
+| GraphScreen | `g` graph (device graph layout) | M3 |
+| Links / backlinks + History / Trash | reading footer / panels; restore flows | M3 / later |
 | Conflict screen | conflict summary and resolution; agent keeps both | later |
 | Settings / Updates | Settings scene (`⌘,`) with mirror/device/storage | later |
-| Attachments (images/audio inline) | mirror attachments first (agent is notes-only) | later |
-| Sync engine | Go agent now; Swift client decision later (D36) | open |
+| Attachments (images/audio inline) | mirror attachments first (agent is notes-only) | M3, after editing lands |
+| Sync engine | Go agent until M4; then Swift sync client held to shared fixtures (D36, D110) | decided (M4) |
 
 ## Milestones (slow, side-track PRs)
 
