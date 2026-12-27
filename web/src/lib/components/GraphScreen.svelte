@@ -316,11 +316,14 @@
   const LABEL_LIMIT = 40;
   const labelled = $derived.by(() => {
     const set = new SvelteSet<string>();
+    // Show labels off means no labels at all, even the hovered or selected note and its neighbours
+    // (D113, pi-review on #61); a filter query still labels its matches.
+    if (!showLabels && query === '') return set;
     const all = showLabels && (scope === 'local' || inView.length <= LABEL_LIMIT);
     const inViewSet = all && scope === 'vault' ? new SvelteSet(inView) : null;
     for (const n of visibleNodes) {
       if (
-        around.has(n.path) ||
+        (showLabels && around.has(n.path)) ||
         (matches?.has(n.path) ?? false) ||
         (all && (!inViewSet || inViewSet.has(n.path)))
       ) {
