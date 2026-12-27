@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inky Letters desktop — shell mockups</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #15120f;
+    --raised: #1c1814;
+    --sunk: #100d0b;
+    --hover: #241e18;
+    --rule: #2c2620;
+    --rule-strong: #40362c;
+    --ink: #ece5da;
+    --ink-dim: #a99e8f;
+    --ink-faint: #8d8274;
+    --accent: #d9a066;
+    --accent-ink: #1b130b;
+    --accent-soft: rgba(217, 160, 102, 0.16);
+    --accent-line: rgba(217, 160, 102, 0.45);
+    --ok: #9bb88f;
+    --alert: #e08a74;
+    --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-serif: ui-serif, Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 28px 60px;
+    background: #0b0908;
+    color: var(--ink);
+    font: 14px/1.45 var(--font-ui);
+  }
+  .page-head { max-width: 1120px; margin: 0 auto 22px; }
+  .page-head h1 { font: 600 20px/1.2 var(--font-serif); color: var(--accent); margin: 0 0 4px; }
+  .page-head p { margin: 0; color: var(--ink-dim); }
+  .variant { max-width: 1120px; margin: 0 auto 30px; }
+  .variant-label { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
+  .variant-label b { font: 600 14px var(--font-ui); color: var(--accent); }
+  .variant-label span { color: var(--ink-dim); font-size: 12.5px; }
+  .frame {
+    position: relative;
+    width: 1120px;
+    height: 700px;
+    display: grid;
+    grid-template-columns: var(--side) 1fr;
+    background: var(--bg);
+    border: 1px solid var(--rule-strong);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  }
+  .traffic { position: absolute; top: 15px; left: 16px; display: flex; gap: 8px; z-index: 3; }
+  .traffic i { width: 12px; height: 12px; border-radius: 50%; display: block; background: #453b30; }
+  .traffic i:nth-child(1) { background: #c97962; }
+  .traffic i:nth-child(2) { background: #cdab63; }
+  .traffic i:nth-child(3) { background: #8ea87a; }
+
+  .sidebar {
+    position: relative;
+    background: var(--sunk);
+    border-right: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .side-head {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 14px 0 78px;
+    flex: none;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand svg { width: 15px; height: 18px; flex: none; }
+  .brand-name { font: 600 16px var(--font-serif); color: var(--accent); white-space: nowrap; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+  .search-wrap { padding: 0 14px 10px; flex: none; }
+  .search {
+    width: 100%;
+    height: 32px;
+    border-radius: 7px;
+    border: 1px solid var(--rule);
+    background: var(--bg);
+    color: var(--ink-faint);
+    font: 13px var(--font-ui);
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    gap: 7px;
+  }
+  .search svg { width: 13px; height: 13px; opacity: 0.75; }
+
+  .tabs-a { display: flex; gap: 18px; padding: 0 14px; border-bottom: 1px solid var(--rule); flex: none; }
+  .tabs-a .tab { padding: 7px 0 8px; font-size: 12.5px; color: var(--ink-dim); border-bottom: 1.5px solid transparent; margin-bottom: -1px; }
+  .tabs-a .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .tabs-b { display: flex; gap: 2px; margin: 0 14px 6px; padding: 2px; border: 1px solid var(--rule); border-radius: 9px; background: var(--sunk); flex: none; }
+  .tabs-b .tab { flex: 1; text-align: center; padding: 5px 0; border-radius: 7px; font-size: 12px; color: var(--ink-dim); }
+  .tabs-b .tab.active { background: var(--hover); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+
+  .tabs-c { display: flex; gap: 2px; padding: 0 10px 6px; flex: none; }
+  .tabs-c .tab { padding: 5px 8px; border-radius: 6px; font-size: 12px; color: var(--ink-dim); }
+  .tabs-c .tab.active { background: var(--accent-soft); color: var(--accent); }
+
+  .list { padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; flex: 1; }
+  .row { padding: 7px 9px; border-radius: 7px; display: flex; flex-direction: column; gap: 2px; }
+  .row.active { background: var(--accent-soft); }
+  .row .t { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.active .t { color: var(--accent); }
+  .row .s { font-size: 11px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-foot { border-top: 1px solid var(--rule); padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; flex: none; }
+  .new-note { display: flex; align-items: center; gap: 6px; color: var(--accent); font-size: 12.5px; }
+  .side-status-line { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-dim); }
+
+  .detail { display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+  .detail-head { padding: 30px 36px 14px; border-bottom: 1px solid var(--rule); flex: none; }
+  .detail-title { font: 600 22px/1.2 var(--font-serif); margin: 0 0 5px; color: var(--ink); }
+  .detail-path { font: 11px var(--font-mono); color: var(--ink-faint); }
+  .prose-wrap { flex: 1; overflow: hidden; }
+  .prose { max-width: 680px; margin: 0 auto; padding: 28px 32px 40px; font: 17px/1.7 var(--font-serif); color: var(--ink); }
+  .prose p { margin: 0 0 18px; }
+  .prose h2 { font: 600 19px/1.3 var(--font-serif); margin: 4px 0 14px; }
+  .prose blockquote { margin: 0 0 18px; padding: 2px 0 2px 14px; border-left: 2px solid var(--accent-line); color: var(--ink-dim); }
+  .prose .quiet { color: var(--ink-dim); }
+  .prose code { font: 14px var(--font-mono); background: var(--raised); padding: 1px 5px; border-radius: 4px; }
+  .prose .wikilink { color: var(--accent); }
+
+  .variant-b .side-head { height: auto; padding: 26px 14px 4px 78px; align-items: flex-start; flex-direction: column; justify-content: flex-start; gap: 5px; }
+  .variant-b .search-wrap { padding-top: 8px; }
+  .variant-b .status-sub { padding: 0 14px 10px; flex: none; }
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>Inky Letters desktop — M1 shell mockup pass</h1>
+  <p>Synthetic notes only. Same estate tokens, type and 680 pt prose column as the web UI; Mac split view per D109/D110. Pick a variant below.</p>
+</div>
+
+<!-- A -->
+<section class="variant variant-a">
+  <div class="variant-label"><b>A · Quiet left</b><span>280 px sidebar · brand + status on one row · text tabs with amber underline · 680 pt centered column</span></div>
+  <div class="frame" style="--side: 280px;">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="brand">
+          <svg viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+          <span class="brand-name">Inky Letters</span>
+        </div>
+        <div class="status"><span class="dot"></span>Synced</div>
+      </div>
+      <div class="search-wrap">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          Search notes
+        </div>
+      </div>
+      <div class="tabs-a"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">On small tools</span><span class="s">Notes · yesterday</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Rainy Tuesday</span><span class="s">Journal/2025 · 5d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+        <div class="row"><span class="t">A quiet index</span><span class="s">Notes · 2w ago</span></div>
+      </div>
+      <div class="side-foot">
+        <div class="new-note">＋ New note</div>
+      </div>
+    </aside>
+    <main class="detail">
+      <div class="detail-head">
+        <h1 class="detail-title">Morning pages</h1>
+        <div class="detail-path">Journal/2026/2026-12-26.md</div>
+      </div>
+      <div class="prose-wrap">
+        <div class="prose">
+          <p>The rain on the window sounds like a slower keyboard. I keep coming back to the same idea: a notebook should get out of the way.</p>
+          <h2>Small tools</h2>
+          <p>A good tool is one you forget you are holding. It opens, you write, and the page is already at the right place. <span class="wikilink">[[On small tools]]</span> has the longer version.</p>
+          <blockquote>Keep the chrome quiet and let the words take up the room.</blockquote>
+          <p class="quiet">Draft for the morning. Ideas for the week are in <code>Inbox/Reading list.md</code>.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- B -->
+<section class="variant variant-b">
+  <div class="variant-label"><b>B · Pill tabs</b><span>300 px sidebar · brand row, status beneath · segmented pill tabs · 680 pt centered column</span></div>
+  <div class="frame" style="--side: 300px;">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="brand">
+          <svg viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+          <span class="brand-name">Inky Letters</span>
+        </div>
+      </div>
+      <div class="side-status-line status-sub" style="padding: 0 14px 8px;"><span class="dot"></span>Synced · last sync 2m ago</div>
+      <div class="search-wrap">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          Search notes
+        </div>
+      </div>
+      <div class="tabs-b"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">On small tools</span><span class="s">Notes · yesterday</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Rainy Tuesday</span><span class="s">Journal/2025 · 5d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+        <div class="row"><span class="t">A quiet index</span><span class="s">Notes · 2w ago</span></div>
+      </div>
+      <div class="side-foot">
+        <div class="new-note">＋ New note</div>
+      </div>
+    </aside>
+    <main class="detail">
+      <div class="detail-head">
+        <h1 class="detail-title">Morning pages</h1>
+        <div class="detail-path">Journal/2026/2026-12-26.md</div>
+      </div>
+      <div class="prose-wrap">
+        <div class="prose">
+          <p>The rain on the window sounds like a slower keyboard. I keep coming back to the same idea: a notebook should get out of the way.</p>
+          <h2>Small tools</h2>
+          <p>A good tool is one you forget you are holding. It opens, you write, and the page is already at the right place. <span class="wikilink">[[On small tools]]</span> has the longer version.</p>
+          <blockquote>Keep the chrome quiet and let the words take up the room.</blockquote>
+          <p class="quiet">Draft for the morning. Ideas for the week are in <code>Inbox/Reading list.md</code>.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- C -->
+<section class="variant variant-c">
+  <div class="variant-label"><b>C · Compact, status in the footer</b><span>260 px sidebar · brand alone up top · soft-pill tabs · sync state sits at the bottom of the sidebar</span></div>
+  <div class="frame" style="--side: 260px;">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head" style="justify-content: flex-start;">
+        <div class="brand">
+          <svg viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+          <span class="brand-name">Inky Letters</span>
+        </div>
+      </div>
+      <div class="search-wrap">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          Search notes
+        </div>
+      </div>
+      <div class="tabs-c"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">On small tools</span><span class="s">Notes · yesterday</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Rainy Tuesday</span><span class="s">Journal/2025 · 5d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+        <div class="row"><span class="t">A quiet index</span><span class="s">Notes · 2w ago</span></div>
+      </div>
+      <div class="side-foot">
+        <div class="side-status-line"><span class="dot"></span>Synced</div>
+        <div class="new-note">＋</div>
+      </div>
+    </aside>
+    <main class="detail">
+      <div class="detail-head">
+        <h1 class="detail-title">Morning pages</h1>
+        <div class="detail-path">Journal/2026/2026-12-26.md</div>
+      </div>
+      <div class="prose-wrap">
+        <div class="prose">
+          <p>The rain on the window sounds like a slower keyboard. I keep coming back to the same idea: a notebook should get out of the way.</p>
+          <h2>Small tools</h2>
+          <p>A good tool is one you forget you are holding. It opens, you write, and the page is already at the right place. <span class="wikilink">[[On small tools]]</span> has the longer version.</p>
+          <blockquote>Keep the chrome quiet and let the words take up the room.</blockquote>
+          <p class="quiet">Draft for the morning. Ideas for the week are in <code>Inbox/Reading list.md</code>.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+</body>
+</html>

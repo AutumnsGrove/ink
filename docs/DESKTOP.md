@@ -49,11 +49,10 @@ Dark only. Warm near-black field, warm ink text, one amber accent. No light mode
 | `alert` | `#e08a74` | errors and conflicts |
 | alert soft | `#e08a74` at 16% | alert backgrounds |
 
-The reader's `Theme.swift` carries the base colours (`inkBg`, `inkSunk`, `inkRaised`, `inkHover`,
-`inkRule`, `inkText`, `inkDim`, `inkFaint`, `inkAccent`, `inkOk`, `inkAlert`). M1 adds the remaining token
-constants (`rule-strong`, `accent-ink`, accent soft/line, alert soft) so no view mixes a colour inline;
-the selected row currently uses `Color.inkAccent.opacity(0.16)`. New colours go into `web/src/app.css`
-and `Theme.swift` together, never invented in a view.
+`Theme.swift` carries the full token table above (`inkBg`, `inkSunk`, `inkRaised`, `inkHover`, `inkRule`,
+`inkRuleStrong`, `inkText`, `inkDim`, `inkFaint`, `inkAccent`, `inkAccentInk`, `inkAccentSoft`,
+`inkAccentLine`, `inkOk`, `inkAlert`, `inkAlertSoft`). New colours go into `web/src/app.css` and
+`Theme.swift` together, never invented in a view.
 
 ### Type
 
@@ -80,33 +79,37 @@ is respected. Text selection works everywhere in the reader; the prose column is
 
 ## Window anatomy
 
-Settled D109: the desktop window is a **Mac split view**, not a copy of the web's rail + slide-over
-drawer. It keeps the web's content and chrome patterns inside a permanent sidebar + detail layout.
+Settled D109/D111: the desktop window is a **Mac split view**, not a copy of the web's rail + slide-over
+drawer, in the **C · Compact footer status** mockup (`mockups/desktop.html`): a 260 pt sidebar with the
+brand alone at the top (clear of the macOS traffic lights), soft-pill tabs, and the sync state tucked in
+the sidebar footer. The reading column stays centered at 680 pt in the detail pane on wide windows.
 
 ```
-┌───────────────────────────┬─────────────────────────────────────────────┐
-│  Inky Letters        ●    │  Note title                                 │
-│  Search notes             │  Journal/2026/…                             │
-│                           │  ───────────────────────────────────────    │
-│  Recents  Folders  Tags   │                                             │
-│  ───────────────────────  │      centered serif prose, max 680 pt      │
-│  2026-12-25               │                                             │
-│  Journal/2026 · 2h ago    │                                             │
-│  Voice Training           │                                             │
-│  Journal/Trans · 5d ago   │                                             │
-│                           │                                             │
-│  + New note (later)       │                                             │
-└───────────────────────────┴─────────────────────────────────────────────┘
+┌─────────────────┬─────────────────────────────────────────────┐
+│  [mark] Inky Letters │  Note title                             │
+│  Search notes        │  Journal/2026/…                         │
+│  [Recents] Folders Tags │  ───────────────────────────────────    │
+│  Morning pages    ◀  │      centered serif prose, max 680 pt      │
+│  Journal/2026 · 2h   │                                             │
+│  On small tools      │                                             │
+│  Reading list        │                                             │
+│  ─────────────────── │                                             │
+│  ● Synced            │                                             │
+└─────────────────┴─────────────────────────────────────────────┘
 ```
 
-### Sidebar (left, permanent, ~280 pt)
+### Sidebar (left, permanent, 260 pt)
 
-- **Brand header**: the stencil mark + `Inky Letters` in serif accent, and the mirror status on the right:
-  a dot + short state (`Synced`, `Uploading 3`, `1 conflict`, `Retrying`, `Paused`), tooltip carries the
-  last error or the mirror folder path. Keep it quiet, like the web's Settings dot, not a dashboard.
-- **Search field**: filters the visible note list by title and path, case- and diacritic-insensitively
-  (the web's quick switcher and Search screen come later as their own surfaces).
-- **Tabs: Recents, Folders, Tags** (D105). Recents is the default.
+- **Brand header**: the stencil mark + `Inky Letters` in serif accent, alone on its row, inset 78 pt from
+  the left for the window traffic lights. The mockup's compact variant keeps this row calm.
+- **Search field**: filters notes by title and path, case- and diacritically-insensitively; with text in
+  the field the list becomes flat search results across all notes. (The web's quick switcher and Search
+  screen come later as their own surfaces.)
+- **Tabs: Recents, Folders, Tags** (D105) as soft pills: active tab uses `accent` text on `accent-soft`,
+  inactive tabs are `ink-dim`; Recents is the default.
+- **Footer**: a hairline rule, the sync dot and short state (`Synced`, `Uploading 3`, `1 conflict`,
+  `Retrying`, `Paused`) in `ink-dim`, with the tooltip carrying the last error or mirror folder path. The
+  `+` New note affordance arrives with M2 (Today + capture); M1 is read-only.
   - **Recents** is device-local opening history: newest first, never repeating a path, last 200 kept,
     shown 15 at a time with `Show 15 more`. Each row shows title, `folder · relative age` (`just now`,
     `5m ago`, `yesterday`, `4d ago`, then the date). Tombstoned/renamed/`_ink/` paths are hidden. Stored
@@ -184,9 +187,9 @@ mark and sync state/controls), so sync status stays visible when the window is c
 
 | Web surface | Desktop plan | Status |
 |---|---|---|
-| Shell / Rail | Mac split view sidebar (D109) | **started**, sidebar exists but simple Notes list |
-| Drawer > Recents / Folders / Tags | Sidebar tabs with the same rules | next (M1) |
-| NoteColumn + ReadingPane | Detail reading column, tokens/type/width | **started** |
+| Shell / Rail | Mac split view sidebar (D109, D111) | **landed** M1 |
+| Drawer > Recents / Folders / Tags | Sidebar tabs with the same rules | **landed** M1 |
+| NoteColumn + ReadingPane | Detail reading column, tokens/type/width | **landed** M1 |
 | EditorPane + FormatBar + PropertiesPanel | SwiftUI editor, then format bar/properties | editor M3; format bar/properties later |
 | CaptureSheet | `+`/`⌘N` capture into today's note or Inbox | M2 |
 | Switcher / Command palette / CommandList | `⌘K`, `⌘⇧P` | M3 |
@@ -205,11 +208,10 @@ mark and sync state/controls), so sync status stays visible when the window is c
 - **M0 — Reader (landed 2026-12-26, D108):** Swift Package + `.app` build script, native window reading
   `~/InkVault`, searchable `.md` list, note reading in the estate palette, agent status in the header,
   app icon from the master SVG, Swift Testing checks.
-- **M1 — Shell parity (read-only, next):** the Mac split-view shell with Recents/Folders/Tags tabs,
-  opening history, folder tree, tag drill-down, sidebar header/status, exact tokens and type. A small
-  mockup pass with her comes first (sidebar width, brand/status placement, tab styling, wide-window
-  column; D31, D110). Pure logic (note paths, recents, folder tree, tag parsing/filtering) in
-  `InkyLettersCore` with Swift Testing checks; UI copy checked against the web.
+- **M1 — Shell parity (read-only, landed 2026-12-26, D111):** the Mac split-view shell in the picked
+  C · Compact variant: 260 pt sidebar, brand alone up top, soft-pill Recents/Folders/Tags tabs, sidebar
+  footer sync state, centered 680 pt reading column. Pure logic in `InkyLettersCore` (TagParser,
+  FolderTree, NoteRecents) with Swift Testing checks. New note (`+`) waits for M2.
 - **M2 — Today and capture (before general editing):** the Today/daily-note screen and the quick capture
   sheet writing into today's note or `Inbox/` (D110). This is the first write path, using the same
   debounced atomic saves; general editing is still M3.
@@ -228,7 +230,7 @@ Each milestone lands as its own small PR with tests and a decision/docs update w
 ```
 mac/InkyLetters/
   Package.swift          Swift Package (macOS 14+, Swift 5 language mode); core library + app + tests
-  Sources/InkyLettersCore/   pure, testable logic: VaultReader, AgentStatus, (next: Recents, folders, tags)
+  Sources/InkyLettersCore/   pure, testable logic: VaultReader, AgentStatus, TagParser, FolderTree, Recents
   Sources/InkyLetters/       SwiftUI app: InkyLettersApp, ReaderView, ReaderModel, Theme
   Tests/InkyLettersTests/    Swift Testing checks for InkyLettersCore (test.sh wraps CLT plugin path)
   build.sh               swift build -c release, assemble mac/build/InkyLetters.app, render AppIcon.icns
@@ -250,7 +252,9 @@ mac/InkyLetters/
 
 Settled 2026-12-26 (Q&A round 38, D110):
 
-- **Mockup pass first** before the M1 split-view shell is polished (D31).
+- **Mockup pass first** before the M1 split-view shell is polished (D31); chosen at round 39 (D111):
+  **C · Compact footer status**, 260 pt sidebar, soft-pill tabs, sync state in the footer, reading column
+  centered in the detail pane on wide windows.
 - **Live preview:** native SwiftUI styling first, then reassess TextKit 2 vs an embedded editor.
 - **Post-M1 order:** Today + capture before general editing; attachments after editing lands.
 - **Sync:** stay with the Go agent until M4, then a Swift sync client held to shared fixtures replaces its
@@ -260,10 +264,8 @@ Settled 2026-12-26 (Q&A round 38, D110):
 
 Still open (settle when the milestone gets there):
 
-1. **M1 mockup choices:** sidebar width, brand/status placement, tab styling, wide-window column; show
-   frames before coding.
-2. **Shared sync fixtures:** where the JSON cases live and which client tests consume them before M4.
-3. **Capture UX:** exact quick capture sheet and Today screen details; mockup before building.
-4. **Attachment mirroring details:** which types/sizes, full mirror vs on-demand, when M3 reaches
+1. **Shared sync fixtures:** where the JSON cases live and which client tests consume them before M4.
+2. **Capture UX:** exact quick capture sheet and Today screen details; mockup before building.
+3. **Attachment mirroring details:** which types/sizes, full mirror vs on-demand, when M3 reaches
    attachments.
-5. **Menu-bar extra specifics:** what controls live there once the desktop app absorbs it.
+4. **Menu-bar extra specifics:** what controls live there once the desktop app absorbs it.

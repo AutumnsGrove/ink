@@ -19,6 +19,9 @@ mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
 cp "$bin" "$out/Contents/MacOS/InkyLetters"
 cp Info.plist "$out/Contents/Info.plist"
 
+# The sidebar brand mark is the same stencil SVG as the menu bar extra.
+cp "$root/mac/InkySync/menubar.svg" "$out/Contents/Resources/menubar.svg"
+
 # The app icon, rendered from the master SVG at every iconset size.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
