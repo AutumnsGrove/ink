@@ -194,9 +194,9 @@ mark and sync state/controls), so sync status stays visible when the window is c
 | DailyScreen | `d` Today screen | M2 |
 | SlipBox | Inbox / fleeting notes flow | M3 |
 | GraphScreen | `g` graph (device graph layout) | M3 |
-| Links / backlinks + History / Trash | reading footer / panels; restore flows | M3 / later |
+| Links / backlinks + History / Trash | reading footer / panels; restore flows | M3 |
 | Conflict screen | conflict summary and resolution; agent keeps both | later |
-| Settings / Updates | Settings scene (`⌘,`) with mirror/device/storage | later |
+| Settings / Updates | Settings scene (`⌘,`) with mirror/device/storage | M3 |
 | Attachments (images/audio inline) | mirror attachments first (agent is notes-only) | M3, after editing lands |
 | Sync engine | Go agent until M4; then Swift sync client held to shared fixtures (D36, D110) | decided (M4) |
 
