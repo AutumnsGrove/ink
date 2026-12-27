@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { GraphLink } from './build';
-import { layoutGraph, VIEW_H, VIEW_W } from './layout';
+import { clusterAnchors, layoutGraph, RING, VIEW_H, VIEW_W } from './layout';
 
 interface TestNode {
   path: string;
@@ -34,6 +34,37 @@ function rounded(points: Map<string, { x: number; y: number }>): Record<string, 
       .map(([id, p]) => [id, [Number(p.x.toFixed(2)), Number(p.y.toFixed(2))]]),
   );
 }
+
+describe('clusterAnchors', () => {
+  it('happy: one anchor per cluster, de-duplicated and evenly spaced with the first at the top', () => {
+    const anchors = clusterAnchors([
+      'Journal/2025',
+      'Inbox',
+      'Journal/2025',
+      'People',
+      'Inbox',
+      'Journal/2026',
+    ]);
+    expect([...anchors.keys()]).toEqual(['Inbox', 'Journal/2025', 'Journal/2026', 'People']);
+    expect(anchors.get('Inbox')!.x).toBeCloseTo(0, 6);
+    expect(anchors.get('Inbox')!.y).toBeCloseTo(-RING, 6);
+    // Four anchors: 90° apart, walking from the top; note count never shifts an anchor.
+    const angles = [...anchors.values()].map((p) => {
+      expect(Math.hypot(p.x, p.y)).toBeCloseTo(RING, 6);
+      return Math.atan2(p.y, p.x);
+    });
+    for (let i = 1; i < angles.length; i++) {
+      expect(angles[i] - angles[i - 1]).toBeCloseTo(Math.PI / 2, 6);
+    }
+  });
+
+  it('sad: one cluster anchors at the top however many notes it holds', () => {
+    const anchors = clusterAnchors(['Inbox', 'Inbox', 'Inbox']);
+    expect(anchors.size).toBe(1);
+    expect(anchors.get('Inbox')!.x).toBeCloseTo(0, 6);
+    expect(anchors.get('Inbox')!.y).toBeCloseTo(-RING, 6);
+  });
+});
 
 describe('layoutGraph', () => {
   it('happy: the same input gives identical coordinates', () => {
@@ -84,7 +115,8 @@ describe('layoutGraph', () => {
     );
     const dist = (a: string, b: string) =>
       Math.hypot(pts.get(a)!.x - pts.get(b)!.x, pts.get(a)!.y - pts.get(b)!.y);
-    expect(dist('A/One.md', 'A/Three.md')).toBeLessThan(dist('A/Two.md', 'A/Four.md'));
+    // A same-cluster pair sits closer than a pair across clusters (the cross link is barely felt).
+    expect(dist('A/One.md', 'A/Three.md')).toBeLessThan(dist('A/One.md', 'A/Two.md'));
   });
 
   it('sad: one note sits at the origin alone', () => {

@@ -52,11 +52,11 @@ interface SimLink extends SimulationLinkDatum<SimNode> {
 }
 
 /** Radius of the ring the cluster anchors sit on, in force units. */
-const RING = 620;
+export const RING = 620;
 
-/** One anchor per cluster, sorted by name around the ring, first at the top. */
-function clusterAnchors(clusters: readonly string[]): Map<string, GraphPoint> {
-  const sorted = [...clusters].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+/** One anchor per cluster, de-duplicated and sorted by name around the ring, first at the top. */
+export function clusterAnchors(clusters: readonly string[]): Map<string, GraphPoint> {
+  const sorted = [...new Set(clusters)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const out = new Map<string, GraphPoint>();
   sorted.forEach((cluster, i) => {
     const angle = (i / sorted.length) * Math.PI * 2 - Math.PI / 2;
