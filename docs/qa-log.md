@@ -835,3 +835,22 @@ UI should feel similar to the web UI:
   Recents/Folders/Tags tabs (still read-only) before adding writing.
 
 → D109; design brief written to `docs/DESKTOP.md`.
+
+## Round 38 — 2026-12-26 — the desktop open questions
+
+Asked via the qna tool with previews against the open questions in `docs/DESKTOP.md` (D109):
+
+- **Shell mockup:** "Mockup pass first" — 2-3 frames at real size before polishing the M1 split-view shell.
+- **Live preview:** "Native styling, then reassess" — try SwiftUI styling first; TextKit 2 or an embedded
+  CodeMirror view only if it is not close enough.
+- **Feature order:** "Today + capture first" — after M1 shell parity, Today/daily notes and quick capture
+  into today's note or Inbox before general editing.
+- **Sync ownership:** "Swift sync client eventually" — at M4 as planned, held to shared fixtures; Go agent
+  stays the sync engine until then.
+- **Menu bar:** "One app, window + menu bar extra" — the desktop app absorbs InkySync's menu-bar extra.
+- **Swift timing:** "At M4 as planned".
+- **Attachments:** "After editing lands (M2)" — then extend the agent and render inline (now after the
+  editing milestone in the reordered M2/M3 sequence).
+- **Xcode:** "Wait for a blocker" — stay on Command Line Tools until a real need appears.
+
+→ D110.

@@ -47,9 +47,11 @@ Dark only. Warm near-black field, warm ink text, one amber accent. No light mode
 | `alert` | `#e08a74` | errors and conflicts |
 | alert soft | `#e08a74` at 16% | alert backgrounds |
 
-SwiftUI has the same constants in `mac/InkyLetters/Sources/InkyLetters/Theme.swift` (`Color.inkBg`,
-`Color.inkSunk`, etc.). New colours go into `web/src/app.css` and `Theme.swift` together, never invented
-in a view.
+The reader's `Theme.swift` carries the base colours (`inkBg`, `inkSunk`, `inkRaised`, `inkHover`,
+`inkRule`, `inkText`, `inkDim`, `inkFaint`, `inkAccent`, `inkOk`, `inkAlert`). M1 adds the remaining token
+constants (`rule-strong`, `accent-ink`, accent soft/line, alert soft) so no view mixes a colour inline;
+the selected row currently uses `Color.inkAccent.opacity(0.16)`. New colours go into `web/src/app.css`
+and `Theme.swift` together, never invented in a view.
 
 ### Type
 
@@ -152,8 +154,9 @@ The window uses a unified dark titlebar that blends with the `bg` field (no brig
 gets standard macOS menus (File, Edit, View, Window, Help) and a real Settings scene once there is anything
 to configure. `Cmd+Q`, window close, and standard text editing keys behave like a Mac app.
 
-Until the desktop app replaces it, `InkySync` stays as the menu-bar extra; whether the desktop app later
-grows its own menu-bar extra is an open question, not part of the reader shell.
+Until the desktop app replaces it, `InkySync` stays as the menu-bar extra. When it replaces the temporary
+mirror, the desktop app absorbs that menu-bar extra: one app, window plus menu bar extra (the stencil
+mark and sync state/controls), so sync status stays visible when the window is closed (D110).
 
 ## Editing direction (D109)
 
@@ -172,8 +175,8 @@ grows its own menu-bar extra is an open question, not part of the reader shell.
 - **Reading mode** stays a separate view of the same bytes; no re-serialisation of frontmatter or
   markdown (the server owns those rules).
 - Live-preview rendering (in-place rendered markdown with markers on the active line) is a later upgrade.
-  If native text editing cannot reach the web's feel, the fallback choice is an embedded
-  CodeMirror/WKWebView editor, but we will try native first.
+  Try native SwiftUI styling first and reassess; reach for TextKit 2 or an embedded
+  CodeMirror/WKWebView editor only if native styling is not close enough (D110).
 
 ## Parity map with the web UI
 
@@ -201,15 +204,20 @@ grows its own menu-bar extra is an open question, not part of the reader shell.
   `~/InkVault`, searchable `.md` list, note reading in the estate palette, agent status in the header,
   app icon from the master SVG, Swift Testing checks.
 - **M1 — Shell parity (read-only, next):** the Mac split-view shell with Recents/Folders/Tags tabs,
-  opening history, folder tree, tag drill-down, sidebar header/status, exact tokens and type. Pure logic
-  (note paths, recents, folder tree, tag parsing/filtering) in `InkyLettersCore` with Swift Testing
-  checks; UI copy checked against the web.
-- **M2 — Writing:** SwiftUI editor with debounced atomic saves, new note, Reading/Editing toggle (`e`),
-  external-change handling, basic note menu (rename/delete) only when the file contract is solid.
-- **M3 — Navigation and daily flow:** Search, quick switcher, capture sheet, Today/daily notes, slip box,
-  backlinks; graph/settings/history/trash after that, matching the settled web rules.
-- **M4 — Sync ownership:** decide Swift sync vs Go agent under the app; add the shared sync fixtures
-  requirement if Swift takes the contract; retire `InkySync` when the desktop app replaces it.
+  opening history, folder tree, tag drill-down, sidebar header/status, exact tokens and type. A small
+  mockup pass with her comes first (sidebar width, brand/status placement, tab styling, wide-window
+  column; D31, D110). Pure logic (note paths, recents, folder tree, tag parsing/filtering) in
+  `InkyLettersCore` with Swift Testing checks; UI copy checked against the web.
+- **M2 — Today and capture (before general editing):** the Today/daily-note screen and the quick capture
+  sheet writing into today's note or `Inbox/` (D110). This is the first write path, using the same
+  debounced atomic saves; general editing is still M3.
+- **M3 — General editing and the rest of navigation:** the SwiftUI note editor with atomic saves, new
+  note, Reading/Editing toggle (`e`), note menu; then search, quick switcher, graph, backlinks, slip box,
+  settings, history and trash. Attachments join after editing lands (D110): extend the Go agent to mirror
+  them and render images/audio inline.
+- **M4 — Swift sync client (decided):** replace the Go agent's sync role with a Swift sync client held to
+  shared JSON sync fixtures with the TypeScript client (D36); the Go agent stays the sync engine until
+  then. The desktop app absorbs the menu-bar extra, replacing `InkySync` as one app (D110).
 
 Each milestone lands as its own small PR with tests and a decision/docs update when a call is made.
 
@@ -236,18 +244,24 @@ mac/InkyLetters/
   rows. This app is not built in Linux CI; `make check` covers Go/web and `mac/InkyLetters/test.sh`
   covers the Swift core on the Mac.
 
-## Open questions
+## Settled calls and what is still open
 
-1. **Shell mockup:** the split-view layout above needs a quick mockup pass with her before the M1 UI is
-   polished (D31): sidebar width, brand/status placement, tab styling, how the reading column sits on a
-   wide window.
-2. **Editor live preview:** after the plain SwiftUI editor works, decide whether native styling is enough
-   or whether live preview needs TextKit 2 / an embedded CodeMirror view.
-3. **Feature order after M1:** editing first (M2) is the default, but Today/capture or quick switcher could
-   come earlier if they matter more day to day.
-4. **Sync ownership:** when the desktop app takes over syncing (M4), does the Go agent stay bundled as a
-   helper, become the background service, or get replaced by Swift held to the shared fixtures?
-5. **Menu bar:** does the desktop app absorb `InkySync`'s menu-bar extra or stay a normal window app?
-6. **Attachments:** the agent currently skips attachments; mirroring them (1,356 files, ~1.7 GB) is an
-   agent follow-up before inline images/audio can work natively.
-7. **Xcode:** not installed yet; optional for previews/debugger, not required for the package/CLI flow.
+Settled 2026-12-26 (Q&A round 38, D110):
+
+- **Mockup pass first** before the M1 split-view shell is polished (D31).
+- **Live preview:** native SwiftUI styling first, then reassess TextKit 2 vs an embedded editor.
+- **Post-M1 order:** Today + capture before general editing; attachments after editing lands.
+- **Sync:** stay with the Go agent until M4, then a Swift sync client held to shared fixtures replaces its
+  sync role.
+- **Menu bar:** the desktop app absorbs `InkySync`'s menu-bar extra (one app, window + menu bar extra).
+- **Xcode:** stay on Command Line Tools; install only when a real blocker shows up.
+
+Still open (settle when the milestone gets there):
+
+1. **M1 mockup choices:** sidebar width, brand/status placement, tab styling, wide-window column; show
+   frames before coding.
+2. **Shared sync fixtures:** where the JSON cases live and which client tests consume them before M4.
+3. **Capture UX:** exact quick capture sheet and Today screen details; mockup before building.
+4. **Attachment mirroring details:** which types/sizes, full mirror vs on-demand, when M3 reaches
+   attachments.
+5. **Menu-bar extra specifics:** what controls live there once the desktop app absorbs it.

@@ -2169,3 +2169,22 @@ feel similar to the web UI.
 - **Sync stays with the Go agent for now** (D108); the app reads/writes `~/InkVault`, and the native sync
   decision waits for M4 (D36 shared fixtures if Swift takes it). The UI beyond the shell needs her mockup
   check (D31).
+
+## D110 — Desktop open questions: mockup first, Today + capture next, Swift sync at M4, one app with the menu bar
+
+Settled 2026-12-26 (Q&A round 38) from the open questions at the end of `docs/DESKTOP.md`.
+
+- **Mockup pass first (D31):** before polishing the M1 split-view shell, 2-3 frames at real size settle
+  sidebar width, brand/status placement, tab styling and the wide-window reading column.
+- **Live preview:** try native SwiftUI styling first, then reassess; TextKit 2 or an embedded CodeMirror
+  view is the fallback only if native styling is not close enough.
+- **Order after M1:** Today + capture comes first (M2: Today screen and quick capture into today's note
+  or `Inbox/`, the first write path), then general editing and the rest of navigation (M3), with
+  attachments joining after editing lands. The Go agent mirrors notes only until then.
+- **Sync ownership:** Swift sync client eventually, at M4 as planned: it replaces the Go agent's sync
+  role and must pass shared JSON sync fixtures with the TypeScript client (D36). The Go agent stays the
+  sync engine until then.
+- **One app:** the desktop app absorbs `InkySync`'s menu-bar extra when it replaces the temporary mirror
+  (window + menu bar extra, stencil mark and sync controls).
+- **Xcode:** stay on Command Line Tools and the Swift Package/scripts; install full Xcode only when a
+  real preview/debugging blocker appears.
