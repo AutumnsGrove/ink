@@ -2147,3 +2147,44 @@ Mac app beyond menu-bar utilities.
   (D36); attachments and `note.move` are not mirrored yet.
 - **Side branch, small PRs.** Work lands in the ink repo on its own slices with docs and tests; the UI
   copy/design beyond this first reader is still gated by mockups (D31).
+
+## D109 — The desktop UI: Mac split view, SwiftUI editor first, shell parity next
+
+Settled 2026-12-26 (Q&A round 37) after the reader landed (D108), on her steer that the desktop UI should
+feel similar to the web UI.
+
+- **Mac split view, not the web's rail + slide-over.** The desktop window has a permanent sidebar (left,
+  ~280 pt) plus the detail column (right): the web's estate palette, serif prose column capped at 680 pt
+  and sidebar content (Recents/Folders/Tags tabs per D105) live inside a Mac split layout. The web's 60 px
+  icon rail and slide-over drawer stay on the web; the desktop keeps the same tokens, type, copy voice and
+  row behaviour, not the navigation chrome.
+- **SwiftUI editor first.** Writing uses a native SwiftUI text surface with debounced atomic saves; the
+  web's CodeMirror live preview is not embedded and TextKit 2 live preview is a later upgrade if needed.
+  Reading stays a separate view of the same bytes.
+- **Shell parity is the next slice (M1, read-only):** sidebar header with brand and mirror status,
+  search field, Recents/Folders/Tags tabs with the web's rules, folder tree, tag drill-down, exact web
+  tokens/type. Then M2 editing, M3 navigation/daily, and M4 the sync-ownership call.
+- **`docs/DESKTOP.md` is the design brief** for the desktop app: tokens, type, window anatomy, parity map
+  with the web UI, milestones, code layout and open questions; update it as milestones land.
+- **Sync stays with the Go agent for now** (D108); the app reads/writes `~/InkVault`, and the native sync
+  decision waits for M4 (D36 shared fixtures if Swift takes it). The UI beyond the shell needs her mockup
+  check (D31).
+
+## D110 — Desktop open questions: mockup first, Today + capture next, Swift sync at M4, one app with the menu bar
+
+Settled 2026-12-26 (Q&A round 38) from the open questions at the end of `docs/DESKTOP.md`.
+
+- **Mockup pass first (D31):** before polishing the M1 split-view shell, 2-3 frames at real size settle
+  sidebar width, brand/status placement, tab styling and the wide-window reading column.
+- **Live preview:** try native SwiftUI styling first, then reassess; TextKit 2 or an embedded CodeMirror
+  view is the fallback only if native styling is not close enough.
+- **Order after M1:** Today + capture comes first (M2: Today screen and quick capture into today's note
+  or `Inbox/`, the first write path), then general editing and the rest of navigation (M3), with
+  attachments joining after editing lands. The Go agent mirrors notes only until then.
+- **Sync ownership:** Swift sync client eventually, at M4 as planned: it replaces the Go agent's sync
+  role and must pass shared JSON sync fixtures with the TypeScript client (D36). The Go agent stays the
+  sync engine until then.
+- **One app:** the desktop app absorbs `InkySync`'s menu-bar extra when it replaces the temporary mirror
+  (window + menu bar extra, stencil mark and sync controls).
+- **Xcode:** stay on Command Line Tools and the Swift Package/scripts; install full Xcode only when a
+  real preview/debugging blocker appears.
