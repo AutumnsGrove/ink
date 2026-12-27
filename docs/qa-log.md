@@ -806,3 +806,18 @@ Asked via the qna tool with previews after the #55 deploy started and the Plan/S
 - **S7 steps:** "Go, full list" — every step as listed, no trimming.
 
 → D107 (the S7 graph calls).
+
+## Round 36 — 2026-12-26 — starting the native desktop app on the side
+
+Asked right away when she said she wanted to start building the desktop app on the side, slowly, as her
+first Mac app beyond menu-bar utilities:
+
+- **Build setup:** "Swift Package + build script" — `mac/InkyLetters` with `Package.swift`, `swift build`,
+  tests and a `build.sh`; works now with Command Line Tools, Xcode can open it later.
+- **First milestone:** "Reader first" — a real window on `~/InkVault`: searchable note list, read a note in
+  the Inky Letters look, agent sync status in the header; no writing yet.
+- **Sync ownership:** "Decide after the reader" — the Go agent stays the sync worker for now; native Swift
+  sync is settled when editing arrives.
+- **Workflow:** "Side branch, small PRs" — work in the ink repo on its own slices with tests and docs.
+
+→ D108.
