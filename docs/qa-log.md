@@ -910,3 +910,19 @@ After the r338 deploy and the four drills passed, asked via qna:
   scheduling.
 
 → D114.
+
+## Round 43 — 2026-12-27 — the D113 graph on the real vault, after deploy
+
+With the graph-look deploy live on the potato (`r338.3109759`, the first time the D113 look reached her
+vault), she looked at the Graph screen and sent a screenshot:
+
+> "LOOK AT HOW MUCH COOLER THIS LOOKS"
+
+The real vault drew as 8 clusters (Journal/2024 345, Journal/2025 331, Journal/2026 Auto 266,
+Journal/2026 138, Journal/2025 Auto 85, Journal/Trans 31, Inbox 2, Journal 2 — 1,200 notes), with 593
+orphans as tiny grey dots. The D113 look stands as built; no follow-up asked.
+
+Note: D113 said the real vault's folders become 7 clusters; the count is 8 (the list above). The rule
+stands, only the number was off — corrected in D115.
+
+→ D113 (confirmed on the real vault).
