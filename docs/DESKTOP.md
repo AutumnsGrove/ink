@@ -245,8 +245,9 @@ mac/InkyLetters/
   `@Published` / `@ObservedObject` / `@StateObject` (which work) until full Xcode is installed.
 - Env overrides for development: `INK_VAULT` (mirror folder) and `INK_AGENT_DIR` (agent status/control).
 - No new dependencies without a `STACK.md` row; system frameworks (SwiftUI, AppKit, Foundation) need no
-  rows. This app is not built in Linux CI; `make check` covers Go/web and `mac/InkyLetters/test.sh`
-  covers the Swift core on the Mac.
+  rows. `make check` covers Go/web; a `mac` CI job on a hosted macOS runner runs `mac/InkyLetters/test.sh`,
+  `mac/InkyLetters/build.sh` (with bundle checks) and `mac/InkySync/build.sh`. It cannot check layout or
+  real window behaviour; UI parity stays with mockups and her.
 
 ## Settled calls and what is still open
 
