@@ -2147,3 +2147,25 @@ Mac app beyond menu-bar utilities.
   (D36); attachments and `note.move` are not mirrored yet.
 - **Side branch, small PRs.** Work lands in the ink repo on its own slices with docs and tests; the UI
   copy/design beyond this first reader is still gated by mockups (D31).
+
+## D109 — The desktop UI: Mac split view, SwiftUI editor first, shell parity next
+
+Settled 2026-12-26 (Q&A round 37) after the reader landed (D108), on her steer that the desktop UI should
+feel similar to the web UI.
+
+- **Mac split view, not the web's rail + slide-over.** The desktop window has a permanent sidebar (left,
+  ~280 pt) plus the detail column (right): the web's estate palette, serif prose column capped at 680 pt
+  and sidebar content (Recents/Folders/Tags tabs per D105) live inside a Mac split layout. The web's 60 px
+  icon rail and slide-over drawer stay on the web; the desktop keeps the same tokens, type, copy voice and
+  row behaviour, not the navigation chrome.
+- **SwiftUI editor first.** Writing uses a native SwiftUI text surface with debounced atomic saves; the
+  web's CodeMirror live preview is not embedded and TextKit 2 live preview is a later upgrade if needed.
+  Reading stays a separate view of the same bytes.
+- **Shell parity is the next slice (M1, read-only):** sidebar header with brand and mirror status,
+  search field, Recents/Folders/Tags tabs with the web's rules, folder tree, tag drill-down, exact web
+  tokens/type. Then M2 editing, M3 navigation/daily, and M4 the sync-ownership call.
+- **`docs/DESKTOP.md` is the design brief** for the desktop app: tokens, type, window anatomy, parity map
+  with the web UI, milestones, code layout and open questions; update it as milestones land.
+- **Sync stays with the Go agent for now** (D108); the app reads/writes `~/InkVault`, and the native sync
+  decision waits for M4 (D36 shared fixtures if Swift takes it). The UI beyond the shell needs her mockup
+  check (D31).

@@ -821,3 +821,17 @@ first Mac app beyond menu-bar utilities:
 - **Workflow:** "Side branch, small PRs" — work in the ink repo on its own slices with tests and docs.
 
 → D108.
+
+## Round 37 — 2026-12-26 — desktop app UI direction and next slice
+
+Asked via the qna tool with previews after the desktop reader landed (#57), on her steer that the desktop
+UI should feel similar to the web UI:
+
+- **Window layout:** "Mac split view" — a permanent sidebar plus the note column, closer to Mac apps than
+  the web's rail + slide-over drawer, while keeping the web's tokens, type and sidebar content.
+- **Writing surface:** "SwiftUI editor first" — native SwiftUI text editing with saves, reading mode
+  separate; embedded CodeMirror or TextKit live preview decided later.
+- **Next slice:** "Shell parity first" — reshape the reader into the split-view shell with
+  Recents/Folders/Tags tabs (still read-only) before adding writing.
+
+→ D109; design brief written to `docs/DESKTOP.md`.

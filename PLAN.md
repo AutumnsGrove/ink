@@ -19,7 +19,8 @@ restore drill passed); **S5 (links, backlinks, tags) landed 2026-12-24**; phone 
 draft landed 2026-12-24 (D94, D95); **S3b (import) landed 2026-12-24** — the real vault and cutover follow
 its gates (D97). **The Mac mirror landed 2026-12-26** (D104): `cmd/inkagent` + `mac/InkySync`, a two-way
 notes mirror of `~/InkVault` with a menu bar, until the desktop app arrives. **The desktop app side track
-started 2026-12-26** (D108): `mac/InkyLetters`, a Swift Package SwiftUI reader of `~/InkVault`.
+started 2026-12-26** (D108): `mac/InkyLetters`, a Swift Package SwiftUI reader of `~/InkVault`; design
+brief in `docs/DESKTOP.md` (D109).
 This file is the source of truth for **what** and **why**; if another doc disagrees, this one wins and the
 other doc is wrong. Settled calls are numbered in
 `docs/DECISIONS.md` (D1–D97), her own words are in `docs/qa-log.md`, and the build brief — invariants,
