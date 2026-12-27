@@ -1,10 +1,10 @@
 /**
- * The force layout shared by the whole vault and a note's local graph (S7, D107; retuned in D108 after
+ * The force layout shared by the whole vault and a note's local graph (S7, D107; retuned in D113 after
  * she saw the real vault): d3-force over the sorted nodes with a fixed seed, so the same graph always
  * draws the same picture (the snapshot test pins it).
  *
  * Positions stay in force units and are only centred on the origin; the screen fits them to the canvas
- * by zoom transform and draws dots and labels at screen sizes (D108). Each cluster (`cluster`, the
+ * by zoom transform and draws dots and labels at screen sizes (D113). Each cluster (`cluster`, the
  * folder's top two levels) has an anchor on a ring (radius 620, sorted order, top first), and every
  * note is pulled lightly toward its cluster's anchor, so clusters read as separate colour regions
  * instead of one mixed ball. Same-cluster links pull (0.55 / 45), cross-cluster links barely (0.03 /
@@ -12,7 +12,7 @@
  * sit in a quiet field at -12 instead of a ring pushed out by everyone else. No collide pass: dots are
  * a few pixels on screen, so overlap in force units means nothing.
  *
- * Tuned for the measured budget (scripts/measure-graph.mjs, D107/D108): 150 ticks with alphaDecay raised
+ * Tuned for the measured budget (scripts/measure-graph.mjs, D107/D113): 150 ticks with alphaDecay raised
  * so the cooling reaches d3's alphaMin in 150 instead of 300 (the same temperature schedule, half the
  * cost) and forceManyBody at theta 1.5. Runs to completion before anything is drawn: no animation loop,
  * so reduced motion needs nothing extra.

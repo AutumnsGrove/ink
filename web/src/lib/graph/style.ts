@@ -1,5 +1,5 @@
 /**
- * Cluster looks for the graph (S7, D107; retuned in D108 after she saw the real vault): notes are grouped
+ * Cluster looks for the graph (S7, D107; retuned in D113 after she saw the real vault): notes are grouped
  * by the top two levels of their folder — `Journal/2026`, `Journal/2025`, `Journal/2024`, `Inbox` — each
  * cluster getting one colour from the estate palette, in sorted order so a vault always draws the same
  * way. Every note is a circle; colour alone names the cluster.
@@ -40,7 +40,7 @@ export function clusterStyles(clusters: readonly string[]): Map<string, ClusterS
   return out;
 }
 
-/** A node's radius in CSS pixels on screen, whatever the zoom: small dots that grow with degree (D108). */
+/** A node's radius in CSS pixels on screen, whatever the zoom: small dots that grow with degree (D113). */
 export function dotRadius(degree: number, orphan = false, local = false): number {
   if (orphan) return 1.7;
   const base = local ? 4.5 : 2.4;

@@ -26,7 +26,7 @@
   let localAnchor = $state<string | null>(null);
   let selected = $state<string | null>(null);
   let hovered = $state<string | null>(null);
-  /** Clusters hidden from the drawing (D108: clusters are the folder's top two levels). */
+  /** Clusters hidden from the drawing (D113: clusters are the folder's top two levels). */
   let hidden = $state<Record<string, boolean>>({});
   let showLabels = $state(true);
   let listView = $state(false);
@@ -215,7 +215,7 @@
     if (error) session.toast = { message: error };
   }
 
-  // --- the canvas: zoom transform, screen-size dots and labels (D108) ---------------------------------
+  // --- the canvas: zoom transform, screen-size dots and labels (D113) ---------------------------------
   // Layout points stay in force units; d3-zoom moves and scales the whole picture; every drawn size is
   // converted from CSS pixels to those units per frame, so a dot is 2-3 px in the whole-vault view and
   // the same note is still 2-3 px when zoomed in; labels appear when there is room for them.

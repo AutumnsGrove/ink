@@ -16,7 +16,7 @@ export interface GraphNode {
   path: string;
   title: string;
   folder: string;
-  /** The colour group: the folder's top two levels (D108). */
+  /** The colour group: the folder's top two levels (D113). */
   cluster: string;
   tags: string[];
 }

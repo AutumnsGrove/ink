@@ -96,7 +96,7 @@ describe('buildGraph', () => {
     expect(g.out['A.md']).toEqual([]);
   });
 
-  it('happy: notes under a month folder share their year’s cluster (D108)', () => {
+  it('happy: notes under a month folder share their year’s cluster (D113)', () => {
     const notes = [
       note('Journal/2024/3 - March/2024-03-02.md', ''),
       note('Journal/2024/5 - May/2024-05-01.md', ''),
