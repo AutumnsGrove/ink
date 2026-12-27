@@ -2205,3 +2205,26 @@ with synthetic notes (D31, D110).
   `(top level)` separate), Tags (frontmatter and inline parsing, counts, drill-down with Clear), flat
   search results while the field has text, and the agent sync state in the footer. The full token table
   (including rule-strong, accent-ink, accent soft/line and alert soft) now lives in `Theme.swift`.
+
+## D112 — The M2 Today + capture mockup: cards + calendar, centered modal, Today and Fleeting
+
+Settled 2026-12-26 (Q&A round 40) from `mockups/desktop-m2.html`, three frames in the C shell with
+synthetic notes (D31, D110). She answered, then said not to build yet: update the plans, commit and push,
+and stop for the night.
+
+- **Today screen as drawn:** day header with prev/next pager and mono path; left column Captured today
+  (timeline of `- HH:MM text` entries + accent `Add to today`) above the Body card (read-only in M2);
+  right column the month calendar card with dots on days that have a `Journal/YYYY/YYYY-MM-DD.md` note,
+  today highlighted, current day outlined. Logical day and capture time follow `_ink/settings.md`
+  (`timezone` default `America/New_York`, `day_start` 0/3/4) with the `vault.ComputeToday` rule; today's
+  file is created on first write, never on a read-only visit.
+- **Quick capture: centered modal.** Web parity: raised 590 pt sheet over a dimmed screen, destination
+  pills, serif writing box, destination path line, `⌘↩ sends` hint, Discard and accent Save (not the
+  floating top panel).
+- **Destinations in M2: Today and Fleeting (Inbox).** Today appends a `- HH:MM text` line to the daily
+  note with the web's continuation and separator rules; Fleeting creates `Inbox/<derived title>.md` with
+  the `fleeting` frontmatter tag and the optional `Also log it in today's journal` toggle (off by default).
+  New note with the folder picker waits for M3.
+- **Entry points:** the `+` in the sidebar footer (back in the C shell), `n`, and `Add to today` opening
+  capture with Today preselected. Writes are atomic temp-file + rename; the Go agent uploads them.
+- **Status:** designed and mockup-approved; not built yet. `mockups/desktop-m2.html` records the frames.

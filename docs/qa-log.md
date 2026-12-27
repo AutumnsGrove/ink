@@ -865,3 +865,17 @@ asked via qna:
 - **Wide window column:** "Centered in the detail pane" — 680 pt column centered in the right pane.
 
 → D111; M1 shell parity implemented in `mac/InkyLetters`.
+
+## Round 40 — 2026-12-26 — the M2 Today + capture mockup
+
+Shown `mockups/desktop-m2.html` (Today screen and two capture sheet frames in the C shell, synthetic
+notes, in the browser) and asked via qna:
+
+- **Today screen:** "As drawn: cards + calendar" — web parity cards in the right pane.
+- **Capture style:** "Centered modal" — the web-parity raised sheet over a dimmed screen, not the
+  floating top panel.
+- **Destinations for M2:** "Today + Fleeting (Inbox)" — New note waits for M3.
+- **Her note:** "but not build yet. just update the plans and commit everything and we stop here for the
+  night after a push. i need to go to sleep" — so M2 is designed and planned only for now.
+
+→ D112.
