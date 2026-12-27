@@ -110,6 +110,32 @@ jobs:
             exit 1
           fi
 
+  mac:
+    name: mac
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ env.GO_VERSION_FILE }}
+          cache: true
+      - name: Desktop core tests
+        run: mac/InkyLetters/test.sh
+      - name: Build the desktop app bundle
+        run: mac/InkyLetters/build.sh
+      - name: Check the desktop app bundle
+        run: |
+          set -euo pipefail
+          app=mac/build/InkyLetters.app
+          test -x "$app/Contents/MacOS/InkyLetters"
+          test -f "$app/Contents/Resources/AppIcon.icns"
+          test -f "$app/Contents/Resources/menubar.svg"
+          plutil -lint "$app/Contents/Info.plist"
+      - name: Build the menu bar mirror
+        run: mac/InkySync/build.sh
+
   e2e:
     name: e2e
     runs-on: ubuntu-latest

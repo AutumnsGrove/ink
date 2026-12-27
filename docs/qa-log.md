@@ -806,3 +806,76 @@ Asked via the qna tool with previews after the #55 deploy started and the Plan/S
 - **S7 steps:** "Go, full list" — every step as listed, no trimming.
 
 → D107 (the S7 graph calls).
+
+## Round 36 — 2026-12-26 — starting the native desktop app on the side
+
+Asked right away when she said she wanted to start building the desktop app on the side, slowly, as her
+first Mac app beyond menu-bar utilities:
+
+- **Build setup:** "Swift Package + build script" — `mac/InkyLetters` with `Package.swift`, `swift build`,
+  tests and a `build.sh`; works now with Command Line Tools, Xcode can open it later.
+- **First milestone:** "Reader first" — a real window on `~/InkVault`: searchable note list, read a note in
+  the Inky Letters look, agent sync status in the header; no writing yet.
+- **Sync ownership:** "Decide after the reader" — the Go agent stays the sync worker for now; native Swift
+  sync is settled when editing arrives.
+- **Workflow:** "Side branch, small PRs" — work in the ink repo on its own slices with tests and docs.
+
+→ D108.
+
+## Round 37 — 2026-12-26 — desktop app UI direction and next slice
+
+Asked via the qna tool with previews after the desktop reader landed (#57), on her steer that the desktop
+UI should feel similar to the web UI:
+
+- **Window layout:** "Mac split view" — a permanent sidebar plus the note column, closer to Mac apps than
+  the web's rail + slide-over drawer, while keeping the web's tokens, type and sidebar content.
+- **Writing surface:** "SwiftUI editor first" — native SwiftUI text editing with saves, reading mode
+  separate; embedded CodeMirror or TextKit live preview decided later.
+- **Next slice:** "Shell parity first" — reshape the reader into the split-view shell with
+  Recents/Folders/Tags tabs (still read-only) before adding writing.
+
+→ D109; design brief written to `docs/DESKTOP.md`.
+
+## Round 38 — 2026-12-26 — the desktop open questions
+
+Asked via the qna tool with previews against the open questions in `docs/DESKTOP.md` (D109):
+
+- **Shell mockup:** "Mockup pass first" — 2-3 frames at real size before polishing the M1 split-view shell.
+- **Live preview:** "Native styling, then reassess" — try SwiftUI styling first; TextKit 2 or an embedded
+  CodeMirror view only if it is not close enough.
+- **Feature order:** "Today + capture first" — after M1 shell parity, Today/daily notes and quick capture
+  into today's note or Inbox before general editing.
+- **Sync ownership:** "Swift sync client eventually" — at M4 as planned, held to shared fixtures; Go agent
+  stays the sync engine until then.
+- **Menu bar:** "One app, window + menu bar extra" — the desktop app absorbs InkySync's menu-bar extra.
+- **Swift timing:** "At M4 as planned".
+- **Attachments:** "After editing lands (M2)" — then extend the agent and render inline (now after the
+  editing milestone in the reordered M2/M3 sequence).
+- **Xcode:** "Wait for a blocker" — stay on Command Line Tools until a real need appears.
+
+→ D110.
+
+## Round 39 — 2026-12-26 — the M1 shell mockup
+
+Shown `mockups/desktop.html` (three split-view frames at real size, synthetic notes, in the browser) and
+asked via qna:
+
+- **Shell variant:** "C · Compact footer status" — 260 pt sidebar, brand alone at the top, soft-pill tabs,
+  sync state in the sidebar footer.
+- **Wide window column:** "Centered in the detail pane" — 680 pt column centered in the right pane.
+
+→ D111; M1 shell parity implemented in `mac/InkyLetters`.
+
+## Round 40 — 2026-12-26 — the M2 Today + capture mockup
+
+Shown `mockups/desktop-m2.html` (Today screen and two capture sheet frames in the C shell, synthetic
+notes, in the browser) and asked via qna:
+
+- **Today screen:** "As drawn: cards + calendar" — web parity cards in the right pane.
+- **Capture style:** "Centered modal" — the web-parity raised sheet over a dimmed screen, not the
+  floating top panel.
+- **Destinations for M2:** "Today + Fleeting (Inbox)" — New note waits for M3.
+- **Her note:** "but not build yet. just update the plans and commit everything and we stop here for the
+  night after a push. i need to go to sleep" — so M2 is designed and planned only for now.
+
+→ D112.

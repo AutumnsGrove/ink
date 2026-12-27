@@ -1,0 +1,664 @@
+import AppKit
+import Combine
+import InkyLettersCore
+import SwiftUI
+
+enum SidebarTab: String, CaseIterable, Identifiable {
+    case recents = "Recents"
+    case folders = "Folders"
+    case tags = "Tags"
+
+    var id: String { rawValue }
+}
+
+final class ReaderModel: ObservableObject {
+    let reader: VaultReader
+    private static let recentsKey = "ink.desktop.recents"
+
+    @Published var notes: [NoteSummary] = []
+    @Published var selectedPath: String?
+    @Published var content = ""
+    @Published var readError: String?
+    @Published var loadError: String?
+    @Published var query = ""
+    @Published var status: AgentStatus?
+    @Published var tab: SidebarTab = .recents
+    @Published var recents: [NoteRecent] = []
+    @Published var recentsShown = NoteRecents.page
+    @Published var openFolders: Set<String> = []
+    @Published var tagFilter: String?
+
+    private var tick = 0
+
+    init(reader: VaultReader = VaultReader(root: VaultReader.defaultRoot)) {
+        self.reader = reader
+        self.recents = NoteRecents.decode(UserDefaults.standard.data(forKey: Self.recentsKey))
+    }
+
+    var searchResults: [NoteSummary] {
+        VaultReader.filter(notes, query: query)
+    }
+
+    var liveRecents: [NoteRecent] {
+        NoteRecents.live(recents, notes: notes)
+    }
+
+    var visibleRecents: [(recent: NoteRecent, note: NoteSummary)] {
+        let byPath = Dictionary(uniqueKeysWithValues: notes.map { ($0.path, $0) })
+        let page = NoteRecents.page(liveRecents, shown: recentsShown)
+        return page.rows.compactMap { recent in
+            byPath[recent.path].map { (recent, $0) }
+        }
+    }
+
+    var recentsMore: Int {
+        NoteRecents.page(liveRecents, shown: recentsShown).more
+    }
+
+    var folderRows: [FolderRow] {
+        FolderTree.rows(tree: FolderTree.build(notes: notes), open: openFolders)
+    }
+
+    var tagCounts: [TagCount] {
+        TagParser.counts(from: notes)
+    }
+
+    var tagNotes: [NoteSummary] {
+        guard let tagFilter else { return [] }
+        return notes
+            .filter { $0.tags.contains(tagFilter) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    func run() async {
+        reloadNotes()
+        while !Task.isCancelled {
+            status = AgentStatus.load(from: AgentStatus.defaultStatusURL)
+            refreshSelectedFromDisk()
+            tick += 1
+            if tick % 5 == 0 {
+                reloadNotes()
+            }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+
+    func reloadNotes() {
+        do {
+            notes = try reader.listNotes()
+            loadError = nil
+            if let selectedPath, !notes.contains(where: { $0.path == selectedPath }) {
+                select(nil)
+            }
+        } catch {
+            loadError = error.localizedDescription
+        }
+    }
+
+    func select(_ path: String?) {
+        selectedPath = path
+        guard let path else {
+            content = ""
+            readError = nil
+            return
+        }
+        do {
+            content = try reader.readNote(path: path)
+            readError = nil
+        } catch {
+            content = ""
+            readError = error.localizedDescription
+        }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        recents = NoteRecents.push(recents, path: path, at: now)
+        UserDefaults.standard.set(NoteRecents.encode(recents), forKey: Self.recentsKey)
+    }
+
+    func refreshSelectedFromDisk() {
+        guard let path = selectedPath else { return }
+        if let latest = try? reader.readNote(path: path), latest != content {
+            content = latest
+            readError = nil
+        }
+    }
+
+    func selectTab(_ next: SidebarTab) {
+        tab = next
+        if next != .tags {
+            tagFilter = nil
+        }
+    }
+
+    func toggleFolder(_ path: String) {
+        if openFolders.contains(path) {
+            openFolders.remove(path)
+        } else {
+            openFolders.insert(path)
+        }
+    }
+
+    func showMoreRecents() {
+        recentsShown += NoteRecents.page
+    }
+
+    func setTagFilter(_ tag: String?) {
+        tagFilter = tag
+    }
+}
+
+struct ReaderView: View {
+    @ObservedObject var model: ReaderModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Rectangle().fill(Color.inkRule).frame(width: 1)
+            detail
+        }
+        .background(Color.inkBg)
+        .foregroundStyle(Color.inkText)
+        .task { await model.run() }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sideHeader
+            searchField
+            tabsRow
+            sidebarContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            sideFooter
+        }
+        .frame(width: 260)
+        .background(Color.inkSunk)
+    }
+
+    private var sideHeader: some View {
+        HStack(spacing: 8) {
+            MarkView()
+            Text("Inky Letters")
+                .font(.system(size: 16, weight: .semibold, design: .serif))
+                .foregroundStyle(Color.inkAccent)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 78)
+        .padding(.trailing, 14)
+        .frame(height: 52)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(Color.inkFaint)
+            TextField("Search notes", text: $model.query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundStyle(Color.inkText)
+            if !model.query.isEmpty {
+                Button {
+                    model.query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.inkFaint)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(Color.inkBg)
+        .overlay(
+            RoundedRectangle(cornerRadius: 7)
+                .stroke(Color.inkRule, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
+    }
+
+    private var tabsRow: some View {
+        HStack(spacing: 2) {
+            ForEach(SidebarTab.allCases) { tab in
+                let active = model.tab == tab && model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                Button {
+                    model.selectTab(tab)
+                } label: {
+                    Text(tab.rawValue)
+                        .font(.system(size: 12, weight: active ? .medium : .regular))
+                        .foregroundStyle(active ? Color.inkAccent : Color.inkDim)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(active ? Color.inkAccentSoft : Color.clear)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
+    }
+
+    @ViewBuilder
+    private var sidebarContent: some View {
+        if !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            searchList
+        } else {
+            switch model.tab {
+            case .recents:
+                recentsList
+            case .folders:
+                foldersList
+            case .tags:
+                tagsList
+            }
+        }
+    }
+
+    private var searchList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(model.searchResults.count) \(model.searchResults.count == 1 ? "note" : "notes")")
+                .font(.system(size: 11))
+                .foregroundStyle(Color.inkFaint)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 4)
+            if model.searchResults.isEmpty {
+                EmptyHint(text: "No notes match.")
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(model.searchResults) { note in
+                            SidebarNoteButton(
+                                title: note.title,
+                                subtitle: note.folder,
+                                selected: model.selectedPath == note.path
+                            ) {
+                                model.select(note.path)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 10)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recentsList: some View {
+        if model.liveRecents.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Notes you open show up here.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Color.inkDim)
+                Button("Browse folders") {
+                    model.selectTab(.folders)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.inkAccent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(model.visibleRecents, id: \.note.path) { item in
+                        SidebarNoteButton(
+                            title: item.note.title,
+                            subtitle: recentLine(for: item.note, at: item.recent.at),
+                            selected: model.selectedPath == item.note.path
+                        ) {
+                            model.select(item.note.path)
+                        }
+                    }
+                    if model.recentsMore > 0 {
+                        Button("Show \(min(model.recentsMore, NoteRecents.page)) more") {
+                            model.showMoreRecents()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.inkDim)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 7)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 10)
+            }
+        }
+    }
+
+    private var foldersList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 1) {
+                ForEach(model.folderRows, id: \.id) { row in
+                    switch row {
+                    case .folder(let node, let depth, let open):
+                        FolderButtonRow(node: node, depth: depth, open: open) {
+                            model.toggleFolder(node.path)
+                        }
+                    case .note(let note, let depth):
+                        FolderNoteRow(note: note, depth: depth, selected: model.selectedPath == note.path) {
+                            model.select(note.path)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.bottom, 10)
+        }
+    }
+
+    @ViewBuilder
+    private var tagsList: some View {
+        if let filter = model.tagFilter {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Showing #\(filter)")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color.inkDim)
+                    Spacer()
+                    Button("Clear") {
+                        model.setTagFilter(nil)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color.inkAccent)
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(model.tagNotes) { note in
+                            SidebarNoteButton(
+                                title: note.title,
+                                subtitle: note.folder,
+                                selected: model.selectedPath == note.path
+                            ) {
+                                model.select(note.path)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 10)
+                }
+            }
+        } else if model.tagCounts.isEmpty {
+            EmptyHint(text: "No tags yet.")
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    ForEach(model.tagCounts) { item in
+                        Button {
+                            model.setTagFilter(item.tag)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("#\(item.tag)")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(Color.inkAccent)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text("\(item.count)")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Color.inkFaint)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 10)
+            }
+        }
+    }
+
+    private var sideFooter: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Color.inkRule).frame(height: 1)
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 7, height: 7)
+                Text(model.status?.summary ?? "Agent not running")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color.inkDim)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 38)
+            .help(statusHelp)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Sync: \(model.status?.summary ?? "agent not running")")
+        }
+    }
+
+    private var dotColor: Color {
+        guard let status = model.status else { return Color.inkFaint }
+        if status.isWarning { return Color.inkAlert }
+        if status.paused == true { return Color.inkDim }
+        return Color.inkOk
+    }
+
+    private var statusHelp: String {
+        if let error = model.status?.last_error, !error.isEmpty {
+            return error
+        }
+        return "Reading \(model.reader.root.path); synced by inkagent"
+    }
+
+    private func recentLine(for note: NoteSummary, at: Int64) -> String {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let age = NoteRecents.age(at: at, now: now)
+        if note.folder == topLevelFolderName {
+            return age
+        }
+        return "\(note.folder) · \(age)"
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let path = model.selectedPath {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(VaultReader.title(for: path))
+                        .font(.system(size: 22, weight: .semibold, design: .serif))
+                        .foregroundStyle(Color.inkText)
+                    Text(path)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color.inkFaint)
+                }
+                .padding(.horizontal, 36)
+                .padding(.top, 28)
+                .padding(.bottom, 14)
+                Rectangle().fill(Color.inkRule).frame(height: 1)
+                if let readError = model.readError {
+                    Text(readError)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.inkAlert)
+                        .padding(24)
+                } else {
+                    ScrollView {
+                        Text(markdownText(model.content))
+                            .tint(Color.inkAccent)
+                            .font(.system(size: 17, design: .serif))
+                            .lineSpacing(6)
+                            .foregroundStyle(Color.inkText)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: 680, alignment: .leading)
+                            .padding(.horizontal, 32)
+                            .padding(.top, 28)
+                            .padding(.bottom, 40)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                }
+            }
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 28))
+                    .foregroundStyle(Color.inkFaint)
+                Text("Choose a note to read")
+                    .font(.system(size: 17, design: .serif))
+                    .foregroundStyle(Color.inkDim)
+                Text(model.reader.root.path)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Color.inkFaint)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func markdownText(_ raw: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace
+        )
+        return (try? AttributedString(markdown: raw, options: options)) ?? AttributedString(raw)
+    }
+}
+
+private struct EmptyHint: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12.5))
+            .foregroundStyle(Color.inkDim)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct SidebarNoteButton: View {
+    let title: String
+    let subtitle: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(selected ? Color.inkAccent : Color.inkText)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.inkFaint)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(selected ? Color.inkAccentSoft : Color.clear)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct FolderButtonRow: View {
+    let node: FolderNode
+    let depth: Int
+    let open: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: open ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color.inkFaint)
+                    .frame(width: 10)
+                Image(systemName: open ? "folder.fill" : "folder")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.inkDim)
+                Text(node.name)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Color.inkText)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(node.count) notes")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.inkFaint)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 10 + CGFloat(depth) * 16)
+            .padding(.trailing, 9)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct FolderNoteRow: View {
+    let note: NoteSummary
+    let depth: Int
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            Text(note.title)
+                .font(.system(size: 12.5))
+                .foregroundStyle(selected ? Color.inkAccent : Color.inkText)
+                .lineLimit(1)
+                .padding(.leading, 10 + CGFloat(depth) * 16 + 22)
+                .padding(.trailing, 9)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(selected ? Color.inkAccentSoft : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 4)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct MarkView: View {
+    var body: some View {
+        Group {
+            if let url = Bundle.main.url(forResource: "menubar", withExtension: "svg"),
+               let image = NSImage(contentsOf: url) {
+                Image(nsImage: image)
+                    .renderingMode(.template)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .foregroundStyle(Color.inkAccent)
+            } else {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.inkAccent)
+            }
+        }
+        .frame(width: 14, height: 17)
+        .accessibilityHidden(true)
+    }
+}

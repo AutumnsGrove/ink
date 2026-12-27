@@ -2129,3 +2129,102 @@ counted first (1,200 notes, 2,147 resolved links, 468 notes with no links at all
   swipe-back on the phone.
 - **A filter box in the side panel** satisfies BUILD's "search/filter": the switcher's fuzzy title
   ranking dims notes that do not match and Enter selects the first match.
+
+## D108 — The desktop app starts as a native SwiftUI reader in `mac/InkyLetters`
+
+Settled 2026-12-26 (Q&A round 36) when she asked to start the desktop app on the side, slowly, as a first
+Mac app beyond menu-bar utilities.
+
+- **Swift Package plus a build script**, not an Xcode project: `mac/InkyLetters` has `Package.swift`,
+  `swift build`, a `build.sh` that assembles `mac/build/InkyLetters.app`, and tests run through `test.sh`.
+  She has Command Line Tools but not full Xcode; this works now and can be opened in Xcode later.
+- **Reader first.** A real window reads `~/InkVault` directly (`INK_VAULT` overrides the folder): a
+  searchable sidebar of `.md` notes (hidden paths and `_ink/` skipped) and the chosen note in the estate
+  palette from `web/src/app.css`. Reading only; no writes yet. The header shows the mirror agent's status
+  from `~/.config/ink-agent/status.json`.
+- **Sync ownership is decided after the reader.** The Go `inkagent` stays the sync worker for now; the app
+  treats the folder as the contract. Native Swift sync, held to the shared fixtures, is a later decision
+  (D36); attachments and `note.move` are not mirrored yet.
+- **Side branch, small PRs.** Work lands in the ink repo on its own slices with docs and tests; the UI
+  copy/design beyond this first reader is still gated by mockups (D31).
+
+## D109 — The desktop UI: Mac split view, SwiftUI editor first, shell parity next
+
+Settled 2026-12-26 (Q&A round 37) after the reader landed (D108), on her steer that the desktop UI should
+feel similar to the web UI.
+
+- **Mac split view, not the web's rail + slide-over.** The desktop window has a permanent sidebar (left,
+  ~280 pt) plus the detail column (right): the web's estate palette, serif prose column capped at 680 pt
+  and sidebar content (Recents/Folders/Tags tabs per D105) live inside a Mac split layout. The web's 60 px
+  icon rail and slide-over drawer stay on the web; the desktop keeps the same tokens, type, copy voice and
+  row behaviour, not the navigation chrome.
+- **SwiftUI editor first.** Writing uses a native SwiftUI text surface with debounced atomic saves; the
+  web's CodeMirror live preview is not embedded and TextKit 2 live preview is a later upgrade if needed.
+  Reading stays a separate view of the same bytes.
+- **Shell parity is the next slice (M1, read-only):** sidebar header with brand and mirror status,
+  search field, Recents/Folders/Tags tabs with the web's rules, folder tree, tag drill-down, exact web
+  tokens/type. Then M2 editing, M3 navigation/daily, and M4 the sync-ownership call.
+- **`docs/DESKTOP.md` is the design brief** for the desktop app: tokens, type, window anatomy, parity map
+  with the web UI, milestones, code layout and open questions; update it as milestones land.
+- **Sync stays with the Go agent for now** (D108); the app reads/writes `~/InkVault`, and the native sync
+  decision waits for M4 (D36 shared fixtures if Swift takes it). The UI beyond the shell needs her mockup
+  check (D31).
+
+## D110 — Desktop open questions: mockup first, Today + capture next, Swift sync at M4, one app with the menu bar
+
+Settled 2026-12-26 (Q&A round 38) from the open questions at the end of `docs/DESKTOP.md`.
+
+- **Mockup pass first (D31):** before polishing the M1 split-view shell, 2-3 frames at real size settle
+  sidebar width, brand/status placement, tab styling and the wide-window reading column.
+- **Live preview:** try native SwiftUI styling first, then reassess; TextKit 2 or an embedded CodeMirror
+  view is the fallback only if native styling is not close enough.
+- **Order after M1:** Today + capture comes first (M2: Today screen and quick capture into today's note
+  or `Inbox/`, the first write path), then general editing and the rest of navigation (M3), with
+  attachments joining after editing lands. The Go agent mirrors notes only until then.
+- **Sync ownership:** Swift sync client eventually, at M4 as planned: it replaces the Go agent's sync
+  role and must pass shared JSON sync fixtures with the TypeScript client (D36). The Go agent stays the
+  sync engine until then.
+- **One app:** the desktop app absorbs `InkySync`'s menu-bar extra when it replaces the temporary mirror
+  (window + menu bar extra, stencil mark and sync controls).
+- **Xcode:** stay on Command Line Tools and the Swift Package/scripts; install full Xcode only when a
+  real preview/debugging blocker appears.
+
+## D111 — The M1 shell mockup: C · Compact footer status
+
+Settled 2026-12-26 (Q&A round 39) from `mockups/desktop.html`, three split-view frames shown at real size
+with synthetic notes (D31, D110).
+
+- **C · Compact footer status:** 260 pt sidebar; brand mark and `Inky Letters` alone on the top row (inset
+  for the window traffic lights); search field; soft-pill Recents/Folders/Tags tabs (active accent text on
+  accent-soft, inactive dim); the sync dot and short state in the sidebar footer behind a hairline rule.
+  `+` New note waits for M2 (the shell is read-only).
+- **Reading column:** the 680 pt prose column stays centered in the detail pane on wide windows; the note
+  title and mono path header sits above a hairline rule, left-aligned with the pane padding, as drawn.
+- **M1 lands the shell parity in `mac/InkyLetters`:** Recents (device-local opening history, last 200,
+  15 at a time, relative ages), Folders (closed top-level rows, branch counts, children then notes,
+  `(top level)` separate), Tags (frontmatter and inline parsing, counts, drill-down with Clear), flat
+  search results while the field has text, and the agent sync state in the footer. The full token table
+  (including rule-strong, accent-ink, accent soft/line and alert soft) now lives in `Theme.swift`.
+
+## D112 — The M2 Today + capture mockup: cards + calendar, centered modal, Today and Fleeting
+
+Settled 2026-12-26 (Q&A round 40) from `mockups/desktop-m2.html`, three frames in the C shell with
+synthetic notes (D31, D110). She answered, then said not to build yet: update the plans, commit and push,
+and stop for the night.
+
+- **Today screen as drawn:** day header with prev/next pager and mono path; left column Captured today
+  (timeline of `- HH:MM text` entries + accent `Add to today`) above the Body card (read-only in M2);
+  right column the month calendar card with dots on days that have a `Journal/YYYY/YYYY-MM-DD.md` note,
+  today highlighted, current day outlined. Logical day and capture time follow `_ink/settings.md`
+  (`timezone` default `America/New_York`, `day_start` 0/3/4) with the `vault.ComputeToday` rule; today's
+  file is created on first write, never on a read-only visit.
+- **Quick capture: centered modal.** Web parity: raised 590 pt sheet over a dimmed screen, destination
+  pills, serif writing box, destination path line, `⌘↩ sends` hint, Discard and accent Save (not the
+  floating top panel).
+- **Destinations in M2: Today and Fleeting (Inbox).** Today appends a `- HH:MM text` line to the daily
+  note with the web's continuation and separator rules; Fleeting creates `Inbox/<derived title>.md` with
+  the `fleeting` frontmatter tag and the optional `Also log it in today's journal` toggle (off by default).
+  New note with the folder picker waits for M3.
+- **Entry points:** the `+` in the sidebar footer (back in the C shell), `n`, and `Add to today` opening
+  capture with Today preselected. Writes are atomic temp-file + rename; the Go agent uploads them.
+- **Status:** designed and mockup-approved; not built yet. `mockups/desktop-m2.html` records the frames.
