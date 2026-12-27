@@ -11,6 +11,6 @@ struct InkyLettersApp: App {
                 .frame(minWidth: 760, minHeight: 520)
         }
         .defaultSize(width: 1040, height: 700)
-        .windowToolbarStyle(.unifiedCompact)
+        .windowStyle(.hiddenTitleBar)
     }
 }

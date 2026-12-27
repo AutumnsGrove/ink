@@ -2188,3 +2188,20 @@ Settled 2026-12-26 (Q&A round 38) from the open questions at the end of `docs/DE
   (window + menu bar extra, stencil mark and sync controls).
 - **Xcode:** stay on Command Line Tools and the Swift Package/scripts; install full Xcode only when a
   real preview/debugging blocker appears.
+
+## D111 — The M1 shell mockup: C · Compact footer status
+
+Settled 2026-12-26 (Q&A round 39) from `mockups/desktop.html`, three split-view frames shown at real size
+with synthetic notes (D31, D110).
+
+- **C · Compact footer status:** 260 pt sidebar; brand mark and `Inky Letters` alone on the top row (inset
+  for the window traffic lights); search field; soft-pill Recents/Folders/Tags tabs (active accent text on
+  accent-soft, inactive dim); the sync dot and short state in the sidebar footer behind a hairline rule.
+  `+` New note waits for M2 (the shell is read-only).
+- **Reading column:** the 680 pt prose column stays centered in the detail pane on wide windows; the note
+  title and mono path header sits above a hairline rule, left-aligned with the pane padding, as drawn.
+- **M1 lands the shell parity in `mac/InkyLetters`:** Recents (device-local opening history, last 200,
+  15 at a time, relative ages), Folders (closed top-level rows, branch counts, children then notes,
+  `(top level)` separate), Tags (frontmatter and inline parsing, counts, drill-down with Clear), flat
+  search results while the field has text, and the agent sync state in the footer. The full token table
+  (including rule-strong, accent-ink, accent soft/line and alert soft) now lives in `Theme.swift`.

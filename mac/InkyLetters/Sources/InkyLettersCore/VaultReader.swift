@@ -6,14 +6,22 @@ public struct NoteSummary: Identifiable, Hashable, Sendable {
     public let title: String
     public let folder: String
     public let modifiedAt: Date
+    public let tags: [String]
 
     public var id: String { path }
 
-    public init(path: String, title: String, folder: String, modifiedAt: Date) {
+    public init(
+        path: String,
+        title: String,
+        folder: String,
+        modifiedAt: Date,
+        tags: [String] = []
+    ) {
         self.path = path
         self.title = title
         self.folder = folder
         self.modifiedAt = modifiedAt
+        self.tags = tags
     }
 }
 
@@ -79,11 +87,16 @@ public struct VaultReader: Sendable {
             guard url.pathExtension.lowercased() == "md" else { continue }
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey])
             guard values?.isRegularFile == true else { continue }
+            var tags: [String] = []
+            if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) {
+                tags = TagParser.tags(in: text)
+            }
             notes.append(NoteSummary(
                 path: relative,
                 title: VaultReader.title(for: relative),
                 folder: VaultReader.folder(for: relative),
-                modifiedAt: values?.contentModificationDate ?? .distantPast
+                modifiedAt: values?.contentModificationDate ?? .distantPast,
+                tags: tags
             ))
         }
         return notes.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }

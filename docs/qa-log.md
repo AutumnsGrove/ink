@@ -854,3 +854,14 @@ Asked via the qna tool with previews against the open questions in `docs/DESKTOP
 - **Xcode:** "Wait for a blocker" — stay on Command Line Tools until a real need appears.
 
 → D110.
+
+## Round 39 — 2026-12-26 — the M1 shell mockup
+
+Shown `mockups/desktop.html` (three split-view frames at real size, synthetic notes, in the browser) and
+asked via qna:
+
+- **Shell variant:** "C · Compact footer status" — 260 pt sidebar, brand alone at the top, soft-pill tabs,
+  sync state in the sidebar footer.
+- **Wide window column:** "Centered in the detail pane" — 680 pt column centered in the right pane.
+
+→ D111; M1 shell parity implemented in `mac/InkyLetters`.
