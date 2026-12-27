@@ -19,18 +19,20 @@ test('the graph draws the vault from the device and the card opens a note', asyn
   await goTo(page, 'Graph');
   const chart = page.getByRole('img', { name: /^Note graph: \d+ notes, \d+ links?$/ });
   await expect(chart).toBeVisible();
-  // Every note is one node and every resolved link one edge; the folder legend is built from the vault.
-  expect(await page.locator('svg.g path.node').count()).toBeGreaterThanOrEqual(8);
+  // Every note is one dot and every resolved link one edge; the cluster legend is built from the vault
+  // by the folder's top two levels (D113): Archive/2024/Deep and Archive/2024 are one cluster.
+  expect(await page.locator('svg.g circle.ndot').count()).toBeGreaterThanOrEqual(8);
   expect(await page.locator('svg.g line.edge:not(.sug)').count()).toBeGreaterThan(0);
   const side = page.locator('.gside');
-  for (const folder of ['Notes', 'Projects', 'Archive', 'People']) {
+  for (const cluster of ['Notes', 'Projects', 'Archive', 'Archive/2024', 'People']) {
     await expect(
-      side.getByRole('button', { name: new RegExp(`^${folder}, \\d+ notes?$`) }),
+      side.getByRole('button', { name: new RegExp(`^${cluster}, \\d+ notes?$`) }),
     ).toBeVisible();
   }
 
-  // Clicking a node selects it and its card names the note, its folder and its link counts.
-  await page.locator('svg.g path.node').first().dispatchEvent('click');
+  // Clicking a dot (its transparent hit target) selects it and its card names the note, its folder and
+  // its link counts.
+  await page.locator('svg.g circle.nhit').first().dispatchEvent('click');
   const card = page.getByRole('region', { name: 'Selected note' });
   await expect(card).toBeVisible();
   await expect(card.locator('h3')).toHaveText('Field log');
@@ -135,7 +137,7 @@ test('the filter finds notes by title and the folders hide and show', async ({ p
   await expect(rows).toHaveCount(all);
   await listView(page, false);
   await expect(page.getByRole('region', { name: 'Selected note' })).toHaveCount(0);
-  await expect(page.locator('svg.g path.node')).toHaveCount(all);
+  await expect(page.locator('svg.g circle.ndot')).toHaveCount(all);
 
   // Hiding a folder drops its notes from the label and the table; showing it brings them back.
   const before = await page.locator('svg.g').getAttribute('aria-label');
@@ -181,10 +183,13 @@ test('orphans rings the notes with no links, and suggestions add a link in one t
   const orphans = server.nodes.filter((n) => !linked.has(n.path)).length;
   expect(orphans).toBeGreaterThan(0);
   await expect(help).toContainText(`${orphans} notes have no links`);
-  await expect(page.locator('svg.g path.node.orph')).toHaveCount(0);
+  // Orphans are always drawn as tiny grey dots (D113); the Orphans chip only rings them.
+  await expect(page.locator('svg.g circle.ndot')).toHaveCount(server.nodes.length);
+  await expect(page.locator('svg.g circle.ndot.ring')).toHaveCount(0);
   await help.getByRole('button', { name: 'Orphans' }).click();
-  await expect(page.locator('svg.g path.node.orph')).toHaveCount(orphans);
+  await expect(page.locator('svg.g circle.ndot.ring')).toHaveCount(orphans);
   await help.getByRole('button', { name: 'Orphans' }).click();
+  await expect(page.locator('svg.g circle.ndot.ring')).toHaveCount(0);
 
   // A fresh note, with the meaning index faked to suggest the weekend workshop.
   const title = syntheticTitle('Graph suggestion');
