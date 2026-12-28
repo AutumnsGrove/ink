@@ -51,7 +51,7 @@ func (s *Store) LiveNotes(ctx context.Context) ([]EmbedNote, error) {
 	rows, err := s.readers.QueryContext(ctx, `
 		SELECT f.path, f.head_hash, c.bytes
 		FROM files f JOIN note_contents c ON c.hash = f.head_hash
-		WHERE f.deleted = 0 AND f.kind = 'note'
+		WHERE f.deleted = 0 AND f.kind = 'note' AND substr(f.path, 1, 5) <> '_ink/'
 		ORDER BY f.path`)
 	if err != nil {
 		return nil, fmt.Errorf("store: live notes: %w", err)
@@ -315,6 +315,7 @@ func (s *Store) AskChunks(ctx context.Context, model string) ([]AskChunk, error)
 		SELECT e.path, e.chunk, e.vector
 		FROM embeddings e JOIN files f ON f.path = e.path
 		WHERE e.model = ? AND f.deleted = 0 AND f.kind = 'note' AND f.head_hash = e.head_hash
+		  AND substr(f.path, 1, 5) <> '_ink/'
 		ORDER BY e.path, e.chunk`, model)
 	if err != nil {
 		return nil, fmt.Errorf("store: ask chunks: %w", err)
@@ -337,4 +338,24 @@ func (s *Store) AskChunks(ctx context.Context, model string) ([]AskChunk, error)
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// HasAskChunks reports whether at least one current chunk vector exists for model: the readiness check
+// behind GET /api/ask (D118), so the ask card is hidden until there is something to retrieve from. It
+// stops at the first match and never decodes a vector.
+func (s *Store) HasAskChunks(ctx context.Context, model string) (bool, error) {
+	var one int
+	err := s.readers.QueryRowContext(ctx, `
+		SELECT 1
+		FROM embeddings e JOIN files f ON f.path = e.path
+		WHERE e.model = ? AND f.deleted = 0 AND f.kind = 'note' AND f.head_hash = e.head_hash
+		  AND substr(f.path, 1, 5) <> '_ink/'
+		LIMIT 1`, model).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("store: has ask chunks: %w", err)
+	}
+	return true, nil
 }
