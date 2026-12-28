@@ -515,12 +515,21 @@
     const sentFiles = new Set(picked.map((p) => p.file));
     for (const p of photos) if (sentFiles.has(p.file)) URL.revokeObjectURL(p.url);
     photos = photos.filter((p) => !sentFiles.has(p.file));
-    // Only what was sent is forgotten. Anything changed meanwhile, here or in a reopened sheet, stays —
-    // including a photo chip picked while Save was in flight (photos are not part of the kept draft).
-    if (
-      photos.length > 0 ||
-      JSON.stringify(session.drafts.read() ?? sent) !== JSON.stringify(sent)
-    ) {
+    const changed = JSON.stringify(snapshot()) !== JSON.stringify(sent);
+    // A chip picked while Save was in flight keeps the sheet open. The words it already captured are
+    // cleared when they did not change, so saving the late chip does not repeat the whole capture.
+    if (photos.length > 0) {
+      if (!changed) {
+        title = '';
+        text = '';
+        session.drafts.keep(null);
+        return;
+      }
+      error = 'Saved. What you changed since then is still here.';
+      return;
+    }
+    // Only what was sent is forgotten. Anything changed meanwhile, here or in a reopened sheet, stays.
+    if (changed) {
       error = 'Saved. What you changed since then is still here.';
       return;
     }

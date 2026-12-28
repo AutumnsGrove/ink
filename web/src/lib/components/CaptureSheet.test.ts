@@ -246,18 +246,29 @@ describe('CaptureSheet editor parity (D119)', () => {
     await fireEvent.change(input);
     await screen.findByText('second.png');
     release();
-    expect((await screen.findByRole('alert')).textContent).toContain('still here');
+    await waitFor(() => expect(screen.queryByText('first.png')).toBeNull());
     expect(session.closeCapture).not.toHaveBeenCalled();
     const arg = (capture as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]?.[0] as {
       text: string;
     };
     expect(arg.text).toContain('![[first.png]]');
     expect(arg.text).not.toContain('second.png');
-    // The photo picked mid-save is still waiting as a chip, and the sheet stays open for it.
+    // The photo picked mid-save is still waiting as a chip, the sheet stays open, and the already-saved
+    // words are cleared so saving the late chip does not repeat them.
     expect(screen.getByText('second.png')).toBeTruthy();
-    expect(screen.queryByText('first.png')).toBeNull();
-    expect(session.closeCapture).not.toHaveBeenCalled();
-    expect((await screen.findByRole('alert')).textContent).toContain('still here');
+    const box = screen.getByRole('textbox', {
+      name: 'What do you want to capture?',
+    }) as HTMLTextAreaElement;
+    expect(box.value).toBe('');
+    capture.mockResolvedValueOnce(null);
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+    const retry = (capture as unknown as { mock: { calls: unknown[][] } }).mock.calls[1]?.[0] as {
+      text: string;
+    };
+    expect(retry.text).toBe('![[second.png]]');
+    expect(retry.text).not.toContain('words');
+    expect(session.closeCapture).toHaveBeenCalledTimes(1);
   });
 
   it('keeps Save busy through attachment cleanup so a retry cannot race the removal', async () => {
