@@ -56,8 +56,9 @@ import {
 } from './wiki';
 import { addTag, FLEETING_TAG, isFleeting, noteTags, removeTag } from './tags';
 import { DraftStore } from './draft';
+import { attachmentPath, imageMediaType, MAX_ATTACHMENT_BYTES } from './attachmentName';
 import { Trail, type Place } from '../gesture/trail';
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { SvelteDate, SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { hashContent } from '../store/hash';
 import { IdbReplica, newDeviceId } from '../store/replica';
 import {
@@ -333,6 +334,9 @@ export class InkSession {
 
   // --- capture, daily notes and the slip box (D42, D74, D75) -------------------------------------------
   captureOpen = $state(false);
+  /** Incremented on every open of the capture sheet: a save that started on an earlier opening must not
+   * clear the draft or close a sheet that was reopened while it was in flight (D119). */
+  captureGeneration = 0;
   /** True while the capture sheet holds typed words (its inputs are local to the sheet). */
   captureDraftDirty = $state(false);
   /** True while the note's rename or a property edit/new row holds typed words. */
@@ -1095,11 +1099,13 @@ export class InkSession {
     return work;
   }
 
-  /** Creates the note named by the picker's create row without navigating (D89). */
+  /** Creates the note named by the picker's create row without navigating (D89). sourcePath decides
+   * the folder for a bare name — the editor passes its open note, the capture sheet its destination. */
   async createLinkedNote(
     rawTarget: string,
+    sourcePath?: string,
   ): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
-    return this.createNoteForLink(rawTarget);
+    return this.createNoteForLink(rawTarget, sourcePath);
   }
 
   private async pickerData(): Promise<{
@@ -1516,6 +1522,56 @@ export class InkSession {
    * The notes closest in meaning to the note at path, from the server's meaning index (D100). Empty with
    * no connection, no API or no index built yet: the Search screen's Related section stays hidden.
    */
+  /**
+   * Saves a picked image as an attachment (D119): its bytes and index row in the replica and a
+   * `blob.put` op in the outbox, so it works offline and syncs by hash. Returns the vault path and bare
+   * name to embed as `![[name]]`.
+   */
+  async saveAttachment(
+    file: File,
+    push = true,
+  ): Promise<{ ok: true; path: string; name: string } | { ok: false; error: string }> {
+    if (!this.client) return { ok: false, error: 'Photos cannot be saved yet.' };
+    const mediaType = imageMediaType(file.name, file.type);
+    if (!mediaType) {
+      return { ok: false, error: 'That is not an image Inky stores (PNG, JPEG, GIF or WebP).' };
+    }
+    if (file.size === 0) return { ok: false, error: 'That image is empty.' };
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      return { ok: false, error: 'That image is over the 64 MiB cap.' };
+    }
+    try {
+      const existing = (await this.client.allAttachments()).filter((a) => !a.deleted);
+      const { path, name } = attachmentPath(
+        file.name,
+        mediaType,
+        existing.map((a) => a.path),
+        new SvelteDate(),
+      );
+      await this.client.saveAttachment(path, file, mediaType);
+      // The capture sheet passes push=false so a photo is only pushed once its note actually saves.
+      if (push) this.pushSoon();
+      return { ok: true, path, name };
+    } catch {
+      return { ok: false, error: 'That photo could not be saved.' };
+    }
+  }
+
+  /**
+   * Removes a just-saved attachment that is no longer wanted (D119) while its blob.put is still queued:
+   * it leaves the outbox and its replica row is marked deleted, so nothing reaches the server. An
+   * already-synced attachment is left alone (sync has no attachment-delete op).
+   */
+  async removeAttachment(path: string): Promise<boolean> {
+    if (!this.client) return false;
+    try {
+      return await this.client.removeAttachment(path);
+    } catch {
+      // Best effort: a failed cleanup leaves an unused attachment, never a broken note.
+      return false;
+    }
+  }
+
   async relatedFor(path: string, limit = 3): Promise<RelatedNote[]> {
     if (!this.api || path === '') return [];
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];
@@ -1888,6 +1944,7 @@ export class InkSession {
     if (dest) this.rememberCaptureDest(dest);
     else this.readCaptureDest();
     this.captureFolder = 'Inbox';
+    this.captureGeneration += 1;
     this.captureOpen = true;
     void this.refreshToday();
   }
@@ -1899,6 +1956,7 @@ export class InkSession {
   openCaptureIn(folder: string): void {
     this.captureDest = 'note';
     this.captureFolder = folder;
+    this.captureGeneration += 1;
     this.captureOpen = true;
     void this.refreshToday();
   }

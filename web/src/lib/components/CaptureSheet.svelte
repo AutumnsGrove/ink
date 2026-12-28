@@ -1,14 +1,20 @@
 <script lang="ts">
   import { CalendarDays, Check, FilePlus, Folder, Send, X, Zap, ChevronDown } from '@lucide/svelte';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
 
   import type { InkSession } from '../app/session.svelte';
-  import { CAPTURE_DESTS, type CaptureDest } from '../app/capture';
+  import { CAPTURE_DESTS, captureTarget, type CaptureDest } from '../app/capture';
   import type { Command } from '../app/commands';
   import type { Draft } from '../app/draft';
   import { folderCrumb } from '../app/folders';
+  import { folderOf } from '../app/paths';
+  import { applyTrigger, formatText, triggerInText, type TextCommand } from '../app/textedit';
+  import { imageMediaType, MAX_ATTACHMENT_BYTES } from '../app/attachmentName';
+  import type { LinkTrigger, PickerOption } from '../app/wiki';
   import { dismissal, swipeable } from '../gesture/touch';
   import CommandList from './CommandList.svelte';
+  import FormatBar from './FormatBar.svelte';
+  import LinkPicker from './LinkPicker.svelte';
 
   let { session }: { session: InkSession } = $props();
 
@@ -31,7 +37,18 @@
   const dest = $derived(session.captureDest);
   const folder = $derived(session.captureFolder);
 
-  const dirty = $derived(title.trim() !== '' || text.trim() !== '');
+  // Picked photos wait here until Save (D119): Discard or closing without saving leaves nothing in the
+  // vault. On Save each is written through session.saveAttachment and appended as `![[name]]`.
+  type PendingPhoto = {
+    file: File;
+    name: string;
+    url: string;
+    /** Set once the bytes are written on a save attempt, so a retry never writes a second copy. */
+    saved?: { path: string; name: string };
+  };
+  let photos = $state<PendingPhoto[]>([]);
+
+  const dirty = $derived(title.trim() !== '' || text.trim() !== '' || photos.length > 0);
 
   // A slash typed into an EMPTY sheet turns it into the command list (D98). A typed title or a draft in
   // the box is never hidden or thrown away by it: the mode is entered only from nothing and left as soon
@@ -76,8 +93,39 @@
     await session.runCommand(cmd.id);
   }
 
-  /** In `/` mode the arrows move and Enter runs; the textarea still edits the filter. */
+  /** In `/` mode the arrows move and Enter runs; the textarea still edits the filter. With the
+   * link picker open (and not in `/` mode) the same arrows, Enter/Tab and Escape drive the picker. */
   function onTextKeydown(event: KeyboardEvent): void {
+    if (!commandMode && pickerVisible && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        event.stopPropagation();
+        const n = pickerOptions.length;
+        pickerSelected = n === 0 ? 0 : (pickerSelected + 1) % n;
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        const n = pickerOptions.length;
+        pickerSelected = n === 0 ? 0 : (pickerSelected + n - 1) % n;
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        if (acceptPickerKey()) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
+      if (event.key === 'Escape') {
+        if (dismissPickerKey()) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
+    }
     if (!commandMode || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
@@ -97,6 +145,193 @@
       text = '';
       textareaEl?.focus();
     }
+  }
+
+  // The `[[` / `![[` / `#` picker inside the capture box (D119), the editor's own LinkPicker and
+  // resolution: notes, attachments, tags and create-new, keyboard-driven, anchored under the box.
+  let pickerTrigger = $state<LinkTrigger | null>(null);
+  let pickerOptions = $state<PickerOption[]>([]);
+  let pickerSelected = $state(0);
+  let pickerLabel = $state('Link to a note or create one');
+  let pickerDismissedAt = $state(-1);
+  let pickerToken = 0;
+  let pickerTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const pickerVisible = $derived(
+    !commandMode &&
+      pickerTrigger !== null &&
+      pickerOptions.length > 0 &&
+      pickerDismissedAt !== pickerTrigger.start,
+  );
+
+  function clearPickerTimer(): void {
+    if (pickerTimer) {
+      clearTimeout(pickerTimer);
+      pickerTimer = null;
+    }
+  }
+
+  function closePicker(): void {
+    clearPickerTimer();
+    pickerToken++;
+    pickerTrigger = null;
+    pickerOptions = [];
+    pickerSelected = 0;
+  }
+
+  function sameTrigger(a: LinkTrigger, b: LinkTrigger): boolean {
+    return (
+      a.kind === b.kind &&
+      a.start === b.start &&
+      a.end === b.end &&
+      a.query === b.query &&
+      a.embed === b.embed
+    );
+  }
+
+  async function refreshPicker(trigger: LinkTrigger, token: number): Promise<void> {
+    clearPickerTimer();
+    pickerOptions = [];
+    pickerSelected = 0;
+    if (trigger.kind === 'tag') {
+      pickerLabel = 'Tags';
+      const options = await session.pickerTags(trigger.query, text);
+      if (token !== pickerToken) return;
+      pickerOptions = options;
+      return;
+    }
+    pickerLabel = trigger.embed ? 'Embed a note or file' : 'Link to a note or create one';
+    const local = await session.pickerLocal(trigger.query, trigger.embed, linkSource);
+    if (token !== pickerToken) return;
+    pickerOptions = session.pickerMerge(local.local, [], local.files, local.create);
+    const query = trigger.query;
+    if (query.trim() === '' || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    pickerTimer = setTimeout(() => {
+      pickerTimer = null;
+      void session.pickerRemote(query).then((remote) => {
+        if (token !== pickerToken || remote.length === 0) return;
+        const merged = session.pickerMerge(local.local, remote, local.files, local.create);
+        pickerOptions = merged;
+        if (pickerSelected >= merged.length) pickerSelected = Math.max(merged.length - 1, 0);
+      });
+    }, 120);
+  }
+
+  /** Reads the trigger under the textarea caret and opens/updates/closes the picker to match. */
+  function syncPicker(): void {
+    if (commandMode) {
+      if (pickerTrigger) closePicker();
+      return;
+    }
+    const el = textareaEl;
+    if (!el) return;
+    const trigger = triggerInText(el.value, el.selectionStart);
+    if (!trigger) {
+      pickerDismissedAt = -1;
+      if (pickerTrigger) closePicker();
+      return;
+    }
+    if (pickerDismissedAt === trigger.start) {
+      pickerTrigger = trigger;
+      return;
+    }
+    if (pickerTrigger && sameTrigger(pickerTrigger, trigger)) {
+      pickerTrigger = trigger;
+      return;
+    }
+    pickerDismissedAt = -1;
+    pickerTrigger = trigger;
+    pickerOptions = [];
+    pickerSelected = 0;
+    const token = ++pickerToken;
+    void refreshPicker(trigger, token);
+  }
+
+  async function applyPickerInsert(trigger: LinkTrigger, insert: string): Promise<void> {
+    const next = applyTrigger(text, trigger, insert);
+    text = next.value;
+    closePicker();
+    await tick();
+    textareaEl?.focus();
+    textareaEl?.setSelectionRange(next.caret, next.caret);
+  }
+
+  function acceptPicker(index: number): void {
+    if (!pickerVisible) return;
+    const option = pickerOptions[index];
+    const trigger = pickerTrigger;
+    if (!option || !trigger) return;
+    if (option.type === 'create') {
+      const token = pickerToken;
+      void session.createLinkedNote(option.insert, linkSource).then((res) => {
+        if (!res.ok) {
+          if (pickerToken === token) {
+            session.toast = { message: res.error };
+            closePicker();
+          }
+          return;
+        }
+        if (pickerToken !== token) return;
+        void applyPickerInsert(trigger, option.insert);
+      });
+      return;
+    }
+    void applyPickerInsert(trigger, option.insert);
+  }
+
+  function acceptPickerKey(): boolean {
+    if (!pickerVisible) return false;
+    acceptPicker(pickerSelected);
+    return true;
+  }
+
+  function dismissPickerKey(): boolean {
+    if (!pickerVisible) return false;
+    pickerDismissedAt = pickerTrigger?.start ?? -1;
+    clearPickerTimer();
+    pickerToken++;
+    return true;
+  }
+
+  /** Runs one FormatBar command against the textarea selection (the editor's markdown semantics). */
+  async function runFormat(name: string): Promise<void> {
+    const el = textareaEl;
+    if (!el) return;
+    const out = formatText(
+      { value: el.value, start: el.selectionStart, end: el.selectionEnd },
+      name as TextCommand,
+    );
+    text = out.value;
+    await tick();
+    textareaEl?.focus();
+    textareaEl?.setSelectionRange(out.start, out.end);
+    syncPicker();
+  }
+
+  /** Adds picked photos as pending chips; they are written to the vault only on Save (D119). */
+  function addPhotos(files: FileList): void {
+    error = null;
+    for (const file of Array.from(files)) {
+      if (!imageMediaType(file.name, file.type)) {
+        error = 'That is not an image Inky stores (PNG, JPEG, GIF or WebP).';
+        continue;
+      }
+      if (file.size === 0) {
+        error = 'That image is empty.';
+        continue;
+      }
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        error = 'That image is over the 64 MiB cap.';
+        continue;
+      }
+      photos = [...photos, { file, name: file.name, url: URL.createObjectURL(file) }];
+    }
+  }
+
+  function removePhoto(index: number): void {
+    const gone = photos[index];
+    if (gone) URL.revokeObjectURL(gone.url);
+    photos = photos.filter((_, i) => i !== index);
   }
 
   // Every change is kept at once (D95), and an open draft still holds off an update's reload.
@@ -121,10 +356,20 @@
     text = '';
     alsoLog = false;
     error = null;
+    for (const p of photos) URL.revokeObjectURL(p.url);
+    photos = [];
+    closePicker();
     textareaEl?.focus();
   }
   const todayPath = $derived(session.todayInfo?.path ?? 'today');
   const offline = $derived(session.syncDot === 'offline');
+  // A create row names and creates a new note relative to the capture's own destination folder (D119):
+  // the New note folder, Inbox for Fleeting, or the daily note's folder for Today — not whatever note
+  // happens to be open behind the sheet.
+  const linkFolder = $derived(
+    dest === 'note' ? folder : dest === 'fleeting' ? 'Inbox' : folderOf(todayPath),
+  );
+  const linkSource = $derived(linkFolder === '' ? '' : `${linkFolder}/`);
 
   const destIcons = { note: FilePlus, fleeting: Zap, today: CalendarDays } as const;
   const destPhrase: Record<CaptureDest, string> = {
@@ -159,6 +404,8 @@
 
   onDestroy(() => {
     session.captureDraftDirty = false;
+    clearPickerTimer();
+    for (const p of photos) URL.revokeObjectURL(p.url);
     opener?.focus?.();
   });
 
@@ -181,21 +428,120 @@
     return { title, text: commandMode ? '' : text, folder: session.captureFolder, alsoLog };
   }
 
+  /**
+   * Removes the attachments this save attempt wrote, dropping the chips' saved result only for the ones
+   * actually removed: an attachment that was already pushed (or could not be removed) stays live, and
+   * its chip keeps `saved` so a retry reuses it instead of writing a suffixed copy.
+   */
+  async function cleanupWritten(
+    written: { file: File; path: string; name: string }[],
+  ): Promise<void> {
+    for (const entry of written) {
+      if (await session.removeAttachment(entry.path)) {
+        photos = photos.map((p) => (p.file === entry.file ? { ...p, saved: undefined } : p));
+      }
+    }
+  }
+
   async function save(): Promise<void> {
-    if (saving || text.trim() === '') return;
-    saving = true;
+    if (saving) return;
+    // The chips present when Save was pressed; a chip picked while this save is in flight is left alone.
+    const picked = photos.slice();
+    if (text.trim() === '' && picked.length === 0) return;
     const sent = snapshot();
-    error = await session.capture({
-      dest,
-      title,
-      text,
-      folder,
-      alsoLog: dest === 'today' ? false : alsoLog,
+    const destNow = dest;
+    const baseText = sent.text.replace(/\r\n/g, '\n').trim();
+    const placeholder = baseText === '' && picked.length > 0 ? 'photo' : baseText;
+    // Validate the target before writing any photo: a refused title must not leave attachments behind.
+    if (placeholder === '') {
+      error = 'Write something to capture first.';
+      return;
+    }
+    if (destNow !== 'today') {
+      const target = captureTarget({
+        titleInput: destNow === 'fleeting' ? '' : sent.title,
+        text: placeholder,
+        folder: destNow === 'fleeting' ? 'Inbox' : sent.folder,
+        existingPaths: session.notes.map((n) => n.path),
+      });
+      if (!target.ok) {
+        error = target.error;
+        return;
+      }
+    }
+    saving = true;
+    error = null;
+    // The opening this save belongs to. Comparing at resolution detects a close/reopen while it was in
+    // flight without misfiring on a reopen that happened before Save (the sheet can stay mounted across
+    // its own slash-command reopen, D119).
+    const startedAt = session.captureGeneration;
+    const written: { file: File; path: string; name: string }[] = [];
+    const embeds: string[] = [];
+    for (const photo of picked) {
+      let saved = photo.saved;
+      if (!saved) {
+        const res = await session.saveAttachment(photo.file, false);
+        if (!res.ok) {
+          // Keep `saving` true until cleanup finishes, so no retry can start mid-removal.
+          await cleanupWritten(written);
+          error = res.error;
+          saving = false;
+          return;
+        }
+        saved = { path: res.path, name: res.name };
+        written.push({ file: photo.file, path: res.path, name: res.name });
+        // Stamp the chip at once so a cleanup that cannot remove the file still lets a retry reuse it.
+        photos = photos.map((p) => (p.file === photo.file ? { ...p, saved } : p));
+      }
+      embeds.push(`![[${saved.name}]]`);
+    }
+    let outText = sent.text;
+    if (embeds.length > 0) {
+      const base = sent.text.replace(/\r\n/g, '\n').trimEnd();
+      outText = base === '' ? embeds.join('\n') : `${base}\n\n${embeds.join('\n')}`;
+    }
+    const captureError = await session.capture({
+      dest: destNow,
+      title: sent.title,
+      text: outText,
+      folder: sent.folder,
+      alsoLog: destNow === 'today' ? false : sent.alsoLog,
     });
+    if (captureError !== null) {
+      // Still `saving` while cleanup runs: a retry must not start against attachments being removed.
+      await cleanupWritten(written);
+      error = captureError;
+      saving = false;
+      return;
+    }
     saving = false;
-    if (error !== null) return;
+    // Saved: consume the photos that were sent, leaving any chip picked while the save was in flight.
+    const sentFiles = new Set(picked.map((p) => p.file));
+    for (const p of photos) if (sentFiles.has(p.file)) URL.revokeObjectURL(p.url);
+    photos = photos.filter((p) => !sentFiles.has(p.file));
+    // Changed means this sheet's own fields moved on, a newer kept draft exists, or the sheet was closed
+    // and reopened while the save was in flight (a reopened sheet can hold pending photo chips that the
+    // draft store knows nothing about).
+    const sentSnap = JSON.stringify(sent);
+    const draftNow = session.drafts.read();
+    const changed =
+      JSON.stringify(snapshot()) !== sentSnap ||
+      JSON.stringify(draftNow ?? sent) !== sentSnap ||
+      session.captureGeneration !== startedAt;
+    // A chip picked while Save was in flight keeps the sheet open. The words it already captured are
+    // cleared when they did not change, so saving the late chip does not repeat the whole capture.
+    if (photos.length > 0) {
+      if (!changed) {
+        title = '';
+        text = '';
+        session.drafts.keep(null);
+        return;
+      }
+      error = 'Saved. What you changed since then is still here.';
+      return;
+    }
     // Only what was sent is forgotten. Anything changed meanwhile, here or in a reopened sheet, stays.
-    if (JSON.stringify(session.drafts.read() ?? sent) !== JSON.stringify(sent)) {
+    if (changed) {
       error = 'Saved. What you changed since then is still here.';
       return;
     }
@@ -291,6 +637,7 @@
         placeholder="Title, or leave empty to use the first line"
         autocomplete="off"
         bind:value={title}
+        onfocus={() => closePicker()}
       />
     {/if}
     <textarea
@@ -300,7 +647,25 @@
         : `Type a thought. It becomes ${destPhrase[dest]}.`}
       bind:value={text}
       bind:this={textareaEl}
-      onkeydown={onTextKeydown}></textarea>
+      onkeydown={onTextKeydown}
+      oninput={() => syncPicker()}
+      onkeyup={() => syncPicker()}
+      onclick={() => syncPicker()}></textarea>
+
+    {#if pickerVisible && pickerTrigger}
+      <LinkPicker
+        inline
+        options={pickerOptions}
+        selected={pickerSelected}
+        left={0}
+        top={0}
+        width={0}
+        maxHeight={240}
+        label={pickerLabel}
+        onpick={(index) => acceptPicker(index)}
+        onhover={(index) => (pickerSelected = index)}
+      />
+    {/if}
 
     {#if commandMode}
       <div class="pal-res cap-pal" role="listbox" aria-label="Commands">
@@ -325,6 +690,25 @@
         </span>
       </div>
     {:else}
+      {#if photos.length > 0}
+        <div class="photo-strip" role="group" aria-label="Photos to attach">
+          {#each photos as photo, i (photo.url)}
+            <span class="photo-chip">
+              <img class="thumb" src={photo.url} alt="" />
+              <span class="pname">{photo.name}</span>
+              <button
+                class="remove"
+                type="button"
+                aria-label={`Remove ${photo.name}`}
+                onclick={() => removePhoto(i)}
+              >
+                ×
+              </button>
+            </span>
+          {/each}
+        </div>
+      {/if}
+      <FormatBar onCommand={(name) => void runFormat(name)} onPhoto={(files) => addPhotos(files)} />
       <div class="capture-meta">
         {#if dest === 'note'}
           <div class="fpick-wrap">
@@ -408,7 +792,7 @@
         <button
           class="btn accent"
           type="button"
-          disabled={text.trim() === '' || saving}
+          disabled={(text.trim() === '' && photos.length === 0) || saving}
           onclick={() => void save()}
         >
           <Send size={15} aria-hidden="true" />

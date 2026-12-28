@@ -164,6 +164,18 @@ func TestValidateCitations_KeepsOnlyRetrievedPaths(t *testing.T) {
 	}
 }
 
+func TestValidateCitations_StripsNestedBracketRuns(t *testing.T) {
+	// Regression from fuzz-smoke: collapsing "[[[" once still left "[[", so "[[[[[]]]]]" came back as
+	// "[[]]" — which the renderer would read as a citation.
+	clean, sources := ValidateCitations("[[[[[]]]]]", map[string]bool{"Notes/a.md": true})
+	if strings.Contains(clean, "[[") || strings.Contains(clean, "]]") {
+		t.Errorf("bracket pairs survived: %q", clean)
+	}
+	if len(sources) != 0 {
+		t.Errorf("sources = %v, want none", sources)
+	}
+}
+
 func TestValidateCitations_HandlesEmbedsAndEmptyAllowedSet(t *testing.T) {
 	clean, sources := ValidateCitations("An embed ![[pic.png|300]] and a cite [[Notes/a.md]]", nil)
 	if strings.Contains(clean, "[[") {

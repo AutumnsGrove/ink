@@ -14,6 +14,7 @@
     label,
     onpick,
     onhover,
+    inline = false,
   }: {
     options: PickerOption[];
     selected: number;
@@ -24,6 +25,7 @@
     label: string;
     onpick: (index: number) => void;
     onhover: (index: number) => void;
+    inline?: boolean;
   } = $props();
 
   let list = $state<HTMLElement | undefined>(undefined);
@@ -40,11 +42,14 @@
 
 <div
   class="link-picker"
+  class:inline
   role="listbox"
   tabindex="-1"
   id="wiki-picker"
   aria-label={label}
-  style={`left:${left}px; top:${top}px; width:${width}px; max-height:${maxHeight}px`}
+  style={inline
+    ? undefined
+    : `left:${left}px; top:${top}px; width:${width}px; max-height:${maxHeight}px`}
   bind:this={list}
   onmousedown={(event) => event.preventDefault()}
 >

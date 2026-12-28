@@ -590,6 +590,13 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   without duplicating it and sends it back; the day boundary is tested at the spring and autumn clock
   changes and a zone change with an existing note; axe green.
 - **Gates**: none left; the mockups were looked at and D74/D75 settled the calls (Q&A round 12).
+- **Landed 2026-12-28 — capture parity (D119, `mockups/capture-parity.html`)**: the capture sheet
+  gained the editor's `[[`/`![[`/`#` LinkPicker (inline under the box, keyboard-driven, off in `/`
+  command mode), the full nine-tool FormatBar plus ＋ Photo on a textarea selection
+  (`web/src/lib/app/textedit.ts`), and photo attach in both the capture sheet and the note editor's
+  FormatBar (`FormatBar` photo button, `session.saveAttachment`, `web/src/lib/app/attachmentName.ts`;
+  PNG/JPEG/GIF/WebP, ≤ 64 MiB, `attachments/YYYY/MM/<stem>.<ext>`, `![[name]]`). Capture photos wait as
+  chips until Save and Discard leaves nothing; editor photos save at once and render inline.
 
 ### S8a — Replica core, offline shell and conflicts
 

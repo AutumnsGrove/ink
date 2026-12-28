@@ -207,9 +207,15 @@ func ValidateCitations(answerText string, allowed map[string]bool) (string, []st
 	seen := map[string]bool{}
 	last := 0
 	writePlain := func(text string) {
-		// A stray "[[", "]]" or unmatched half in plain text is never allowed to look like a link.
-		text = strings.ReplaceAll(text, "[[", "[")
-		b.WriteString(strings.ReplaceAll(text, "]]", "]"))
+		// A stray "[[", "]]" or unmatched half in plain text is never allowed to look like a link. Repeat
+		// until no pair is left: replacing "[[[" once still leaves "[[", which would look like a link.
+		for strings.Contains(text, "[[") {
+			text = strings.ReplaceAll(text, "[[", "[")
+		}
+		for strings.Contains(text, "]]") {
+			text = strings.ReplaceAll(text, "]]", "]")
+		}
+		b.WriteString(text)
 	}
 	for _, m := range citationRE.FindAllStringSubmatchIndex(answerText, -1) {
 		writePlain(answerText[last:m[0]])

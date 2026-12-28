@@ -1,5 +1,15 @@
 <script lang="ts">
-  let { onCommand }: { onCommand: (name: string) => void } = $props();
+  import { ImagePlus } from '@lucide/svelte';
+
+  let {
+    onCommand,
+    onPhoto,
+  }: {
+    onCommand: (name: string) => void;
+    onPhoto?: (files: FileList) => void;
+  } = $props();
+
+  let photoInput = $state<HTMLInputElement | undefined>(undefined);
 
   const buttons = [
     { id: 'bold', label: 'B', title: 'Bold' },
@@ -20,4 +30,30 @@
       {b.label}
     </button>
   {/each}
+  {#if onPhoto}
+    <button
+      class="photo-btn"
+      type="button"
+      aria-label="Attach photo"
+      title="Attach photo"
+      onclick={() => photoInput?.click()}
+    >
+      <ImagePlus size={15} aria-hidden="true" />
+      <span>Photo</span>
+    </button>
+    <input
+      bind:this={photoInput}
+      class="photo-input"
+      type="file"
+      accept="image/png,image/jpeg,image/webp,image/gif"
+      multiple
+      hidden
+      onchange={(event) => {
+        const input = event.currentTarget as HTMLInputElement;
+        const files = input.files;
+        if (files && files.length > 0) onPhoto(files);
+        input.value = '';
+      }}
+    />
+  {/if}
 </div>

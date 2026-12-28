@@ -2379,3 +2379,31 @@ Settled 2026-12-28 from the ask mockup (qa round 45). `mockups/ask.html` records
 - **Off means hidden:** offline, with no `OPENROUTER_KEY`, or an empty index the card is not rendered
   at all; no disabled placeholder. The client asks `GET /api/ask` (`{"available": bool}`) on the Search
   screen and shows the card only when it is true; a `503` on submit shows the one-line not-ready text.
+
+## D119 — Capture parity: the editor's picker, format row and photos in the quick capture sheet
+
+Settled 2026-12-28 from her bug report (qa rounds 46 and 47); `mockups/capture-parity.html` records the
+approved frames. Web/PWA capture sheet only — the Mac InkyLetters capture follows in a desktop pass.
+
+- **Link, embed and tag picker in the capture box:** the same `LinkPicker` as the note editor, anchored
+  under the writing box (inline, not floating at a caret), using the editor's own trigger parser
+  (`triggerAtCol`) and insertion (`insertionFor`): `[[`/`![[` notes and attachments with create-new
+  rows, `#` tags, Arrow/Enter/Tab to pick, Escape to dismiss (which does not close the sheet). It is
+  off in `/` command mode and when the title field has focus.
+- **The full format row:** the editor's FormatBar, all nine tools (bold, italic, highlight, inline
+  code, link, tag, task, callout, margin note) plus **＋ Photo**, applied to the textarea selection with
+  the editor's markdown semantics (`web/src/lib/app/textedit.ts`: `**…**`, `*…*`, `==…==`, `` `…` ``,
+  `[[…]]`, `#tag`, `- [ ]`, `> [!note]`, `[^n]` with its definition at the end). The photo button lives
+  on FormatBar itself, so the note editor gets it too — the web app previously had no way to add an
+  image anywhere, only imported attachments rendered.
+- **Photo rules:** PNG, JPEG, GIF and WebP (the types sync stores, D101), non-empty, ≤ 64 MiB; stored
+  through the existing device attachment path (`SyncClient.saveAttachment`: replica bytes + index row
+  + `blob.put` in the outbox, so offline works) under `attachments/YYYY/MM/<stem>.<ext>`, sanitised and
+  made unique against the live attachments, embedded as `![[name.ext]]`.
+- **Capture sheet photos wait until Save:** picked images appear as a chip strip (thumbnail, name,
+  remove ×) and are not written to the vault until Save; Save writes each, appends its `![[name]]` line
+  to the capture text, then captures as usual. Discard, removing the chip, or closing without saving
+  leaves no attachment behind (the kept words are only the words). The editor saves a picked photo at
+  once and inserts `![[name]]` at the caret, rendering inline through the existing live preview.
+- **Not this slice:** desktop capture, pasting an image from the clipboard, drag-and-drop, audio
+  recording, and video resize handles in the capture sheet.

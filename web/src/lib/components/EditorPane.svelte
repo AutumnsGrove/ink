@@ -355,6 +355,18 @@
     void session.openTarget(note.dataset.note ?? '', note.dataset.heading ?? undefined);
   }
 
+  /** Inserts a picked photo's embed (`![[name]]`) at the caret and focuses the editor (D119). */
+  export function insertEmbed(name: string): void {
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    const insert = `![[${name}]]`;
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+    });
+    view.focus();
+  }
+
   /** Runs a format-bar command against the live editor. */
   export function run(name: string): void {
     if (!view) return;

@@ -1023,6 +1023,27 @@ export class SyncClient {
     return hash;
   }
 
+  /**
+   * Undoes an attachment that was saved and never pushed (D119): the queued blob.put leaves the outbox
+   * and the replica row is marked deleted, so nothing reaches the server. Sync has no attachment-delete
+   * op (note.delete requires .md), so an already-synced attachment is left where it is and the caller
+   * keeps using it.
+   */
+  async removeAttachment(path: string): Promise<boolean> {
+    return this.replica.transaction(async (tx) => {
+      const queued = (await tx.outbox()).find(
+        (entry) => entry.op.kind === 'blob.put' && entry.op.path === path,
+      );
+      if (!queued) return false;
+      const existing = await tx.getAttachment(path);
+      await tx.deleteOutbox(queued.seq);
+      if (existing) {
+        await tx.putAttachment({ ...existing, deleted: true, updatedAt: this.clock.now() });
+      }
+      return true;
+    });
+  }
+
   /** Attachment index rows in the replica (no bytes). */
   async allAttachments(): Promise<AttachmentRecord[]> {
     return this.replica.read((tx) => tx.allAttachments());
