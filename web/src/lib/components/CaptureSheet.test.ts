@@ -246,15 +246,53 @@ describe('CaptureSheet editor parity (D119)', () => {
     await fireEvent.change(input);
     await screen.findByText('second.png');
     release();
-    await waitFor(() => expect(session.closeCapture).toHaveBeenCalled());
+    expect((await screen.findByRole('alert')).textContent).toContain('still here');
+    expect(session.closeCapture).not.toHaveBeenCalled();
     const arg = (capture as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]?.[0] as {
       text: string;
     };
     expect(arg.text).toContain('![[first.png]]');
     expect(arg.text).not.toContain('second.png');
-    // The photo picked mid-save is still waiting as a chip.
+    // The photo picked mid-save is still waiting as a chip, and the sheet stays open for it.
     expect(screen.getByText('second.png')).toBeTruthy();
     expect(screen.queryByText('first.png')).toBeNull();
+    expect(session.closeCapture).not.toHaveBeenCalled();
+    expect((await screen.findByRole('alert')).textContent).toContain('still here');
+  });
+
+  it('keeps Save busy through attachment cleanup so a retry cannot race the removal', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:canal');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    let releaseCleanup: (removed: boolean) => void = () => undefined;
+    const cleanup = new Promise<boolean>((resolve) => (releaseCleanup = resolve));
+    const capture = vi
+      .fn()
+      .mockResolvedValueOnce('That title is not valid.')
+      .mockResolvedValueOnce(null);
+    const session = mount({
+      capture,
+      removeAttachment: vi.fn(() => cleanup),
+    });
+    const input = document.querySelector<HTMLInputElement>('input.photo-input')!;
+    const file = new File(['png-bytes'], 'canal.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    await fireEvent.change(input);
+    await screen.findByText('canal.png');
+
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(session.removeAttachment).toHaveBeenCalled());
+    // Cleanup is still awaiting removeAttachment: Save must stay disabled, and a forced click must not
+    // compose a second capture against the attachment being removed.
+    const save = screen.getByRole('button', { name: /Save/ }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    await fireEvent.click(save);
+    expect(capture).toHaveBeenCalledTimes(1);
+    releaseCleanup(true);
+    expect((await screen.findByRole('alert')).textContent).toContain('That title is not valid.');
+    await waitFor(() => expect(save.disabled).toBe(false));
+    await fireEvent.click(save);
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+    expect(session.closeCapture).toHaveBeenCalled();
   });
 
   it('Discard drops pending photos without saving them', async () => {

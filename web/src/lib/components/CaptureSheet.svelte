@@ -478,9 +478,10 @@
       if (!saved) {
         const res = await session.saveAttachment(photo.file, false);
         if (!res.ok) {
-          saving = false;
+          // Keep `saving` true until cleanup finishes, so no retry can start mid-removal.
           await cleanupWritten(written);
           error = res.error;
+          saving = false;
           return;
         }
         saved = { path: res.path, name: res.name };
@@ -502,18 +503,24 @@
       folder: sent.folder,
       alsoLog: destNow === 'today' ? false : sent.alsoLog,
     });
-    saving = false;
     if (captureError !== null) {
+      // Still `saving` while cleanup runs: a retry must not start against attachments being removed.
       await cleanupWritten(written);
       error = captureError;
+      saving = false;
       return;
     }
+    saving = false;
     // Saved: consume the photos that were sent, leaving any chip picked while the save was in flight.
     const sentFiles = new Set(picked.map((p) => p.file));
     for (const p of photos) if (sentFiles.has(p.file)) URL.revokeObjectURL(p.url);
     photos = photos.filter((p) => !sentFiles.has(p.file));
-    // Only what was sent is forgotten. Anything changed meanwhile, here or in a reopened sheet, stays.
-    if (JSON.stringify(session.drafts.read() ?? sent) !== JSON.stringify(sent)) {
+    // Only what was sent is forgotten. Anything changed meanwhile, here or in a reopened sheet, stays —
+    // including a photo chip picked while Save was in flight (photos are not part of the kept draft).
+    if (
+      photos.length > 0 ||
+      JSON.stringify(session.drafts.read() ?? sent) !== JSON.stringify(sent)
+    ) {
       error = 'Saved. What you changed since then is still here.';
       return;
     }
