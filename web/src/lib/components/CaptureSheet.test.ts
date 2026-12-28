@@ -271,6 +271,57 @@ describe('CaptureSheet editor parity (D119)', () => {
     expect(session.closeCapture).toHaveBeenCalledTimes(1);
   });
 
+  it("never clears a reopened sheet's newer draft when an older save resolves", async () => {
+    let kept: { title: string; text: string; folder: string; alsoLog: boolean } | null = null;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const capture = vi.fn(async () => {
+      await held;
+      return null;
+    });
+    const session = stubSession({
+      drafts: {
+        read: () => kept,
+        keep: (draft: typeof kept) => {
+          kept = draft && draft.text.trim() !== '' ? draft : null;
+        },
+      },
+      capture,
+    });
+    const first = render(CaptureSheet, { props: { session } });
+    const box = screen.getByRole('textbox', {
+      name: 'What do you want to capture?',
+    }) as HTMLTextAreaElement;
+    typeInto(box, 'first words');
+    await waitFor(() => expect(kept?.text).toBe('first words'));
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+
+    // The sheet is closed (kept draft) and reopened while the save is still in flight, then retyped.
+    first.unmount();
+    render(CaptureSheet, { props: { session } });
+    const reopened = screen.getByRole('textbox', {
+      name: 'What do you want to capture?',
+    }) as HTMLTextAreaElement;
+    expect(reopened.value).toBe('first words');
+    typeInto(reopened, 'newer words from the reopened sheet');
+    await waitFor(() => expect(kept?.text).toBe('newer words from the reopened sheet'));
+
+    release();
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole('textbox', {
+            name: 'What do you want to capture?',
+          }) as HTMLTextAreaElement
+        ).value,
+      ).toBe('newer words from the reopened sheet'),
+    );
+    // The older save must not clear the newer kept draft or close the reopened sheet.
+    expect(kept?.text).toBe('newer words from the reopened sheet');
+    expect(session.closeCapture).not.toHaveBeenCalled();
+  });
+
   it('keeps Save busy through attachment cleanup so a retry cannot race the removal', async () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:canal');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);

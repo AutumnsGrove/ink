@@ -515,7 +515,13 @@
     const sentFiles = new Set(picked.map((p) => p.file));
     for (const p of photos) if (sentFiles.has(p.file)) URL.revokeObjectURL(p.url);
     photos = photos.filter((p) => !sentFiles.has(p.file));
-    const changed = JSON.stringify(snapshot()) !== JSON.stringify(sent);
+    // Changed means either this sheet's own fields moved on, or a newer kept draft exists (the sheet can be
+    // closed and reopened while a save is in flight — the reopened sheet writes the draft store, never
+    // this component's state).
+    const sentSnap = JSON.stringify(sent);
+    const draftNow = session.drafts.read();
+    const changed =
+      JSON.stringify(snapshot()) !== sentSnap || JSON.stringify(draftNow ?? sent) !== sentSnap;
     // A chip picked while Save was in flight keeps the sheet open. The words it already captured are
     // cleared when they did not change, so saving the late chip does not repeat the whole capture.
     if (photos.length > 0) {
