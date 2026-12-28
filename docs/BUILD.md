@@ -863,6 +863,15 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   is superseded: it is the typed-Decisions API and cannot return prose with citations. The ask panel's
   mockup `mockups/ask.html` was approved (D118): a card under the search bar, answer + Sources list,
   hidden when ask is off.
+- **Landed 2026-12-28**: `internal/ask` (Rank, Passages, BuildPrompt, ValidateCitations, Service — top 8
+  chunks from ≤ 5 notes, meaning-only retrieval over current-head vectors, chunk text rebuilt from note
+  content by chunk index), `store.AskChunks`, `internal/answerer` over Nova `provider/chat` +
+  `provider/openrouter` (`deepseek/deepseek-v4.1-flash-1214`, 800-token answer cap, key scrubbed),
+  `POST /api/ask` + `GET /api/ask` availability, optional `OPENROUTER_KEY` in config and compose, the
+  Search ask panel (D118), `eval/corpus` (15 synthetic notes, 10 questions), `internal/eval`, `ink eval`
+  and `make eval`. The boundary was written in `homelab/docs/ink.md` before the first outbound call
+  (d51e404). **One real eval run, 2026-12-28: PASS** — recall 10/10 (100%), cited 10/10 (100%), every
+  citation resolves, 5,523 answer tokens ($0.0062) + 15 index chunks in 1 call (721 tokens, $0.0000).
 - **Gates**: provider/model/scope settled 2026-12-28 (D117); the boundary is written before the first
   outbound call. The embedding index may ship before "ask your notes" if link suggestions, related
   notes or slip-box triage want it (D23); it needs her approval of the model and a `STACK.md` row first.

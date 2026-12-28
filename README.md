@@ -26,9 +26,9 @@ Status: **`v1.0.0` released 2026-12-27** — live on the potato on port **8902**
 (`homelab/docs/ink.md`), deployed from `main` and updated by its own watcher. Landed: the way in and the
 release cycle (S1, S9), the sync spike and data layer (X1, S3), writing on the Mac and the phone (S4, S4b,
 S6a, S8a, S8b), backups and the real vault import (S10, S3b), the good parts (S5 links and tags, S6b
-search, switcher, palette and meaning index, S7 the graph, S3c attachments) and early desktop (S13: the
-mirror agent and the read-only reader). `v0.1.0` was tagged 2026-12-24; `v1.0.0` is tagged on `3109759`,
-the commit the deployed image was built from. Next: the later phases (S11 ask your notes, S12 ingest,
+search, switcher, palette and meaning index, S7 the graph, S3c attachments, S11 ask your notes) and early
+desktop (S13: the mirror agent, the reader and Today + capture). `v0.1.0` was tagged 2026-12-24; `v1.0.0`
+is tagged on `3109759`, the commit the deployed image was built from. Next: the later phases (S12 ingest,
 S12b the capture door, the rest of S13). pi-review is installed on the repo.
 
 ## How to run it
@@ -42,7 +42,7 @@ make build        # build bin/ink
 ## Layout
 
 ```
-cmd/ink/             thin entry point (serve, version, healthcheck, snapshot, reindex, doctor, import, embed)
+cmd/ink/             thin entry point (serve, version, healthcheck, snapshot, reindex, doctor, import, embed, eval)
 internal/            all logic: server, vault, store, sync, cli, importer, agent, meaning, embedder, config
 web/                 SvelteKit PWA, built into internal/webui/dist and embedded
 mac/                 InkySync (menu bar mirror) and InkyLetters (SwiftUI reader)
