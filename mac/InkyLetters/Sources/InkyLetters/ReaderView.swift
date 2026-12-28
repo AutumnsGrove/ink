@@ -14,6 +14,14 @@ enum SidebarTab: String, CaseIterable, Identifiable {
 final class ReaderModel: ObservableObject {
     let reader: VaultReader
     private static let recentsKey = "ink.desktop.recents"
+    private static let lastDestinationKey = "ink.desktop.captureDestination"
+    private static let draftKey = "ink.desktop.captureDraft"
+
+    private struct StoredDraft: Codable {
+        var text: String
+        var destination: String
+        var alsoLog: Bool
+    }
 
     @Published var notes: [NoteSummary] = []
     @Published var selectedPath: String?
@@ -28,11 +36,61 @@ final class ReaderModel: ObservableObject {
     @Published var openFolders: Set<String> = []
     @Published var tagFilter: String?
 
+    @Published var dailyDate: String?
+    @Published var dailyContent = ""
+    @Published var today: TodayInfo
+    @Published var dailySettings: DailySettings
+
+    @Published var captureOpen = false
+    @Published var captureDestination: CaptureDestination = .today {
+        didSet {
+            if captureDestination != oldValue {
+                UserDefaults.standard.set(captureDestination.rawValue, forKey: Self.lastDestinationKey)
+                persistDraft()
+            }
+        }
+    }
+    @Published var captureText = "" {
+        didSet {
+            if captureText != oldValue { persistDraft() }
+        }
+    }
+    @Published var captureAlsoLog = false {
+        didSet {
+            if captureAlsoLog != oldValue { persistDraft() }
+        }
+    }
+    @Published var captureError: String?
+
     private var tick = 0
+    private var keyMonitor: Any?
 
     init(reader: VaultReader = VaultReader(root: VaultReader.defaultRoot)) {
         self.reader = reader
         self.recents = NoteRecents.decode(UserDefaults.standard.data(forKey: Self.recentsKey))
+        let settings = Daily.loadSettings(using: reader)
+        self.dailySettings = settings
+        self.today = Daily.computeToday(now: Date(), settings: settings)
+        let defaults = UserDefaults.standard
+        if let raw = defaults.string(forKey: Self.lastDestinationKey),
+           let saved = CaptureDestination(rawValue: raw) {
+            self.captureDestination = saved
+        }
+        if let data = defaults.data(forKey: Self.draftKey),
+           let draft = try? JSONDecoder().decode(StoredDraft.self, from: data),
+           !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.captureText = draft.text
+            self.captureAlsoLog = draft.alsoLog
+            if let saved = CaptureDestination(rawValue: draft.destination) {
+                self.captureDestination = saved
+            }
+        }
+    }
+
+    deinit {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+        }
     }
 
     var searchResults: [NoteSummary] {
@@ -74,11 +132,13 @@ final class ReaderModel: ObservableObject {
         reloadNotes()
         while !Task.isCancelled {
             status = AgentStatus.load(from: AgentStatus.defaultStatusURL)
-            refreshSelectedFromDisk()
-            tick += 1
             if tick % 5 == 0 {
                 reloadNotes()
+                dailySettings = Daily.loadSettings(using: reader)
             }
+            today = Daily.computeToday(now: Date(), settings: dailySettings)
+            refreshSelectedFromDisk()
+            tick += 1
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
     }
@@ -87,7 +147,7 @@ final class ReaderModel: ObservableObject {
         do {
             notes = try reader.listNotes()
             loadError = nil
-            if let selectedPath, !notes.contains(where: { $0.path == selectedPath }) {
+            if let selectedPath, !notes.contains(where: { $0.path == selectedPath }), dailyDate == nil {
                 select(nil)
             }
         } catch {
@@ -96,12 +156,21 @@ final class ReaderModel: ObservableObject {
     }
 
     func select(_ path: String?) {
-        selectedPath = path
         guard let path else {
+            selectedPath = nil
+            dailyDate = nil
+            dailyContent = ""
             content = ""
             readError = nil
             return
         }
+        if let date = Daily.date(fromDailyPath: path) {
+            openDaily(date)
+            return
+        }
+        dailyDate = nil
+        dailyContent = ""
+        selectedPath = path
         do {
             content = try reader.readNote(path: path)
             readError = nil
@@ -109,16 +178,177 @@ final class ReaderModel: ObservableObject {
             content = ""
             readError = error.localizedDescription
         }
+        pushRecent(path)
+    }
+
+    private func pushRecent(_ path: String) {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         recents = NoteRecents.push(recents, path: path, at: now)
         UserDefaults.standard.set(NoteRecents.encode(recents), forKey: Self.recentsKey)
     }
 
+    func openToday() {
+        dailySettings = Daily.loadSettings(using: reader)
+        today = Daily.computeToday(now: Date(), settings: dailySettings)
+        openDaily(today.date)
+    }
+
+    /// Opens the Today screen for a date without creating the note; the file appears on the first write.
+    func openDaily(_ date: String) {
+        dailyDate = date
+        selectedPath = Daily.dailyPath(date)
+        readError = nil
+        content = ""
+        loadDailyContent()
+        if notes.contains(where: { $0.path == selectedPath }) {
+            pushRecent(Daily.dailyPath(date))
+        }
+    }
+
+    private func loadDailyContent() {
+        guard let date = dailyDate else {
+            dailyContent = ""
+            return
+        }
+        let path = Daily.dailyPath(date)
+        let file = reader.root.appendingPathComponent(path)
+        if FileManager.default.fileExists(atPath: file.path) {
+            dailyContent = (try? reader.readNote(path: path)) ?? ""
+        } else {
+            dailyContent = ""
+        }
+    }
+
     func refreshSelectedFromDisk() {
+        if let date = dailyDate {
+            let path = Daily.dailyPath(date)
+            let file = reader.root.appendingPathComponent(path)
+            let latest: String
+            if FileManager.default.fileExists(atPath: file.path) {
+                latest = (try? reader.readNote(path: path)) ?? dailyContent
+            } else {
+                latest = ""
+            }
+            if latest != dailyContent {
+                dailyContent = latest
+            }
+            return
+        }
         guard let path = selectedPath else { return }
         if let latest = try? reader.readNote(path: path), latest != content {
             content = latest
             readError = nil
+        }
+    }
+
+    func openCapture(destination: CaptureDestination? = nil) {
+        if let destination {
+            captureDestination = destination
+        }
+        captureError = nil
+        captureOpen = true
+    }
+
+    /// Closing keeps the typed words as a device-local draft (D95).
+    func closeCapture() {
+        captureOpen = false
+        captureError = nil
+    }
+
+    func discardCapture() {
+        captureOpen = false
+        captureError = nil
+        captureText = ""
+        captureAlsoLog = false
+    }
+
+    func saveCapture() {
+        let text = captureText
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let settings = Daily.loadSettings(using: reader)
+        dailySettings = settings
+        let current = Daily.computeToday(now: Date(), settings: settings)
+        today = current
+        let writer = VaultWriter(root: reader.root)
+        var navigate: (() -> Void)?
+        do {
+            switch captureDestination {
+            case .today:
+                let entry = Capture.captureEntry(text, time: current.time)
+                try writer.append(path: current.path, entry: entry)
+                navigate = { [weak self] in self?.openDaily(current.date) }
+            case .fleeting:
+                let fresh = (try? reader.listNotes()) ?? notes
+                let target = Capture.captureTarget(
+                    titleInput: "",
+                    text: text,
+                    folder: Capture.fleetingFolder,
+                    existingPaths: fresh.map(\.path)
+                )
+                switch target {
+                case .failed(let message):
+                    captureError = message
+                    return
+                case .ok(let path, let title):
+                    try writer.create(path: path, content: Capture.fleetingBody(text))
+                    if captureAlsoLog {
+                        let log = Capture.logEntry(title: title, time: current.time)
+                        try writer.append(path: current.path, entry: log)
+                    }
+                    navigate = { [weak self] in self?.select(path) }
+                }
+            }
+            reloadNotes()
+            captureOpen = false
+            captureError = nil
+            captureText = ""
+            captureAlsoLog = false
+            navigate?()
+        } catch {
+            captureError = error.localizedDescription
+        }
+    }
+
+    private func persistDraft() {
+        let defaults = UserDefaults.standard
+        guard !captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            defaults.removeObject(forKey: Self.draftKey)
+            return
+        }
+        let draft = StoredDraft(text: captureText, destination: captureDestination.rawValue, alsoLog: captureAlsoLog)
+        if let data = try? JSONEncoder().encode(draft) {
+            defaults.set(data, forKey: Self.draftKey)
+        }
+    }
+
+    func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            if self.captureOpen {
+                if event.keyCode == 53 {
+                    self.closeCapture()
+                    return nil
+                }
+                if event.modifierFlags.contains(.command), event.keyCode == 36 || event.keyCode == 76 {
+                    self.saveCapture()
+                    return nil
+                }
+                return event
+            }
+            let blocked: NSEvent.ModifierFlags = [.command, .control, .option, .shift, .function]
+            guard event.modifierFlags.intersection(blocked).isEmpty else { return event }
+            guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return event }
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "n":
+                self.openCapture()
+                return nil
+            case "d":
+                self.openToday()
+                return nil
+            default:
+                return event
+            }
         }
     }
 
@@ -158,6 +388,7 @@ struct ReaderView: View {
         .background(Color.inkBg)
         .foregroundStyle(Color.inkText)
         .task { await model.run() }
+        .onAppear { model.installKeyMonitor() }
     }
 
     private var sidebar: some View {
@@ -433,6 +664,18 @@ struct ReaderView: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(Color.inkDim)
                 Spacer(minLength: 0)
+                Button {
+                    model.openCapture()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.inkDim)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Capture (n)")
+                .accessibilityLabel("Capture")
             }
             .padding(.horizontal, 14)
             .frame(height: 38)
@@ -467,63 +710,86 @@ struct ReaderView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let path = model.selectedPath {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(VaultReader.title(for: path))
-                        .font(.system(size: 22, weight: .semibold, design: .serif))
-                        .foregroundStyle(Color.inkText)
-                    Text(path)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color.inkFaint)
-                }
-                .padding(.horizontal, 36)
-                .padding(.top, 28)
-                .padding(.bottom, 14)
-                Rectangle().fill(Color.inkRule).frame(height: 1)
-                if let readError = model.readError {
-                    Text(readError)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.inkAlert)
-                        .padding(24)
+        ZStack(alignment: .top) {
+            Group {
+                if model.dailyDate != nil {
+                    DailyView(model: model)
+                } else if let path = model.selectedPath {
+                    noteDetail(path: path)
                 } else {
-                    ScrollView {
-                        Text(markdownText(model.content))
-                            .tint(Color.inkAccent)
-                            .font(.system(size: 17, design: .serif))
-                            .lineSpacing(6)
-                            .foregroundStyle(Color.inkText)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: 680, alignment: .leading)
-                            .padding(.horizontal, 32)
-                            .padding(.top, 28)
-                            .padding(.bottom, 40)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
+                    emptyState
                 }
             }
-        } else {
-            VStack(spacing: 8) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 28))
-                    .foregroundStyle(Color.inkFaint)
-                Text("Choose a note to read")
-                    .font(.system(size: 17, design: .serif))
-                    .foregroundStyle(Color.inkDim)
-                Text(model.reader.root.path)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Color.inkFaint)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if model.captureOpen {
+                Color.black.opacity(0.62)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.closeCapture() }
+                CaptureSheetView(model: model)
+                    .padding(.top, 88)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func markdownText(_ raw: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace
-        )
-        return (try? AttributedString(markdown: raw, options: options)) ?? AttributedString(raw)
+    private func noteDetail(path: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(VaultReader.title(for: path))
+                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .foregroundStyle(Color.inkText)
+                Text(path)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Color.inkFaint)
+            }
+            .padding(.horizontal, 36)
+            .padding(.top, 28)
+            .padding(.bottom, 14)
+            Rectangle().fill(Color.inkRule).frame(height: 1)
+            if let readError = model.readError {
+                Text(readError)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.inkAlert)
+                    .padding(24)
+            } else {
+                ScrollView {
+                    Text(markdownAttributed(model.content))
+                        .tint(Color.inkAccent)
+                        .font(.system(size: 17, design: .serif))
+                        .lineSpacing(6)
+                        .foregroundStyle(Color.inkText)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: 680, alignment: .leading)
+                        .padding(.horizontal, 32)
+                        .padding(.top, 28)
+                        .padding(.bottom, 40)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "doc.text")
+                .font(.system(size: 28))
+                .foregroundStyle(Color.inkFaint)
+            Text("Choose a note to read")
+                .font(.system(size: 17, design: .serif))
+                .foregroundStyle(Color.inkDim)
+            Text(model.reader.root.path)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Color.inkFaint)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+func markdownAttributed(_ raw: String) -> AttributedString {
+    let options = AttributedString.MarkdownParsingOptions(
+        interpretedSyntax: .inlineOnlyPreservingWhitespace
+    )
+    return (try? AttributedString(markdown: raw, options: options)) ?? AttributedString(raw)
 }
 
 private struct EmptyHint: View {

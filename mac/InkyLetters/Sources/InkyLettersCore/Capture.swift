@@ -2,8 +2,8 @@ import Foundation
 
 /// The capture sheet's destinations on the desktop (D112): Today and Fleeting (Inbox). New note waits for M3.
 public enum CaptureDestination: String, CaseIterable, Hashable, Sendable {
-    case today
     case fleeting
+    case today
 
     public var label: String {
         switch self {

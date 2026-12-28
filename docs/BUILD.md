@@ -899,9 +899,12 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   alone up top, soft-pill Recents/Folders/Tags tabs, footer sync status, centered 680 pt column); device-
   local Recents (15 at a time), folder tree with branch counts, tag parsing/counts/drill-down, search
   results, full token table in `Theme.swift`; `mockups/desktop.html` records the three frames shown.
-- **Designed 2026-12-26 (M2 Today + capture, D112, not built yet)**: `mockups/desktop-m2.html` records
-  the picked frames — Today as cards + calendar, centered capture modal, destinations Today + Fleeting
-  (Inbox), New note later; first write path with atomic temp-file + rename.
+- **Landed 2026-12-27 (M2 Today + capture, D112, D116)**: `mockups/desktop-m2.html` records the picked
+  frames — Today as cards + calendar (day pager, Captured today timeline, read-only Body, month calendar
+  dots from daily notes), centered capture modal with Today and Fleeting (Inbox) destinations and the
+  optional also-log, New note later; the first write path into the mirror folder with atomic temp-file +
+  rename (fsync file and folder), `_ink/settings.md`-driven `vault.ComputeToday` rule, kept capture
+  drafts, `+`/`n`/`d`/`⌘↩` keys; pure rules in `InkyLettersCore` with Swift Testing checks.
 - **Desktop design (D109)**: `docs/DESKTOP.md` is the design brief — Mac split-view shell, web tokens and
   type, Recents/Folders/Tags sidebar, SwiftUI editor first, parity map and milestones (M1 shell parity
   next, then editing, navigation, sync ownership).
