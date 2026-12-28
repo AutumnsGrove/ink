@@ -364,9 +364,15 @@ and a chat answer (`deepseek/deepseek-v4.1-flash-1214`, through Nova's `provider
 cites them as `[[path]]` links with a Sources list under the answer. The boundary — what leaves the box,
 what never does, the key, costs and how to turn it off — is in `homelab/docs/ink.md`.
 
-- **Turning it on:** `OPENROUTER_KEY=` in `~/ink/.env` (mode 0600), then recreate the container
-  (`docker compose up -d` or the watcher update). Compose passes it into the server env; with it missing
-  or empty, `GET /api/ask` reports `available: false` and the card is hidden.
+- **Turning it on:** `OPENROUTER_KEY=` in `~/ink/.env` (mode 0600), then make sure the `~/ink` checkout
+  has the compose file that passes it (`git pull`) and recreate the container
+  (`cd ~/ink && docker compose up -d --force-recreate --no-deps ink`). The update watcher only refreshes
+  the container, and it reads `~/ink`'s compose file as it finds it, so a checkout left behind would
+  recreate the container without the key. With the key missing or empty, `GET /api/ask` reports
+  `available: false` and the card is hidden.
+- **Known trap:** `store.AskChunks` must not `ORDER BY` while selecting vector blobs — SQLite sorts
+  through its temp store and the container's `/tmp` tmpfs is 16 MiB (`database or disk is full`). Rows
+  are sorted in Go instead (`r376`).
 - **Freshness:** retrieval uses only notes embedded from their current head hash, so run `ink embed -apply`
   after big edits (same as Related by meaning).
 - **The eval:** `make eval` (operator-run, never in `make check` or CI) runs `ink eval` on the synthetic

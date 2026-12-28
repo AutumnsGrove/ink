@@ -987,3 +987,18 @@ photo chip; phone sheet; the editor's FormatBar with ＋ Photo). Asked in chat a
 "yeah that looks good!"
 
 → D119 (approved as drawn).
+
+## Round 48 — 2026-12-28 — merge and deploy the ask and capture work
+
+After both PRs went ready:
+
+- **PR #67 (S11 ask your notes):** "merge it in please!" — merged by the agent as a one-off.
+- **PR #68 (capture parity):** "merge it and get it deployed on the potato" — merged and deployed:
+  `r371.e152769` (S11 + capture parity; the container recreated once from the synced compose so
+  `OPENROUTER_KEY` reached the server env, index refreshed with 23 new chunks, ask boundary already in
+  `homelab/docs/ink.md`).
+- The live ask returned 502; the fix went through #69 (stage logging; `reason=index`) and #70 (sort ask
+  chunks in Go; the container's 16 MiB tmpfs could not hold SQLite's sort over vector blobs), deployed
+  as `r376.11ec6d2` — three live questions answered with cited sources, memory 8.7 MiB.
+
+→ D119 deployed; S11 done and live.
