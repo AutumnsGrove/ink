@@ -272,7 +272,8 @@ describe('CaptureSheet editor parity (D119)', () => {
   });
 
   it("never clears a reopened sheet's newer draft when an older save resolves", async () => {
-    let kept: { title: string; text: string; folder: string; alsoLog: boolean } | null = null;
+    type KeptDraft = { title: string; text: string; folder: string; alsoLog: boolean };
+    const store: { kept: KeptDraft | null } = { kept: null };
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (release = resolve));
     const capture = vi.fn(async () => {
@@ -281,9 +282,9 @@ describe('CaptureSheet editor parity (D119)', () => {
     });
     const session = stubSession({
       drafts: {
-        read: () => kept,
-        keep: (draft: typeof kept) => {
-          kept = draft && draft.text.trim() !== '' ? draft : null;
+        read: () => store.kept,
+        keep: (draft: KeptDraft | null) => {
+          store.kept = draft && draft.text.trim() !== '' ? draft : null;
         },
       },
       capture,
@@ -293,7 +294,7 @@ describe('CaptureSheet editor parity (D119)', () => {
       name: 'What do you want to capture?',
     }) as HTMLTextAreaElement;
     typeInto(box, 'first words');
-    await waitFor(() => expect(kept?.text).toBe('first words'));
+    await waitFor(() => expect(store.kept?.text).toBe('first words'));
     await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
     await waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
 
@@ -305,7 +306,7 @@ describe('CaptureSheet editor parity (D119)', () => {
     }) as HTMLTextAreaElement;
     expect(reopened.value).toBe('first words');
     typeInto(reopened, 'newer words from the reopened sheet');
-    await waitFor(() => expect(kept?.text).toBe('newer words from the reopened sheet'));
+    await waitFor(() => expect(store.kept?.text).toBe('newer words from the reopened sheet'));
 
     release();
     await waitFor(() =>
@@ -318,7 +319,7 @@ describe('CaptureSheet editor parity (D119)', () => {
       ).toBe('newer words from the reopened sheet'),
     );
     // The older save must not clear the newer kept draft or close the reopened sheet.
-    expect(kept?.text).toBe('newer words from the reopened sheet');
+    expect(store.kept?.text).toBe('newer words from the reopened sheet');
     expect(session.closeCapture).not.toHaveBeenCalled();
   });
 
