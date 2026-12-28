@@ -120,6 +120,32 @@ describe('SearchScreen ask your notes', () => {
     await waitFor(() => expect(opened).toEqual(['Notes/Anchor.md', 'Notes/Anchor.md']));
   });
 
+  it('hides the card offline and brings it back when the device comes online', async () => {
+    const session = await sessionWithNote('searchscreen-ask-online');
+    (session as unknown as { api: unknown }).api = {
+      askAvailable: async () => ({ available: true }),
+    };
+    render(SearchScreen, { props: { session } });
+    await screen.findByRole('textbox', { name: 'Ask your notes' });
+
+    const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
+    try {
+      window.dispatchEvent(new Event('offline'));
+      await waitFor(() =>
+        expect(screen.queryByRole('textbox', { name: 'Ask your notes' })).toBeNull(),
+      );
+    } finally {
+      Object.defineProperty(
+        window.navigator,
+        'onLine',
+        descriptor ?? { configurable: true, get: () => true },
+      );
+    }
+    window.dispatchEvent(new Event('online'));
+    await screen.findByRole('textbox', { name: 'Ask your notes' });
+  });
+
   it('shows a plain error when the answer cannot come back', async () => {
     const session = await sessionWithNote('searchscreen-ask-error');
     (session as unknown as { api: unknown }).api = {

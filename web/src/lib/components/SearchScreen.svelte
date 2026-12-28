@@ -77,11 +77,20 @@
 
   $effect(() => {
     let live = true;
-    void session.askAvailable().then((ok) => {
-      if (live) askReady = ok;
-    });
+    const check = () => {
+      void session.askAvailable().then((ok) => {
+        if (live) askReady = ok;
+      });
+    };
+    check();
+    // D118: the card follows connectivity — hidden offline, back when online, and an offline cold start
+    // is re-probed once the device comes online.
+    window.addEventListener('online', check);
+    window.addEventListener('offline', check);
     return () => {
       live = false;
+      window.removeEventListener('online', check);
+      window.removeEventListener('offline', check);
     };
   });
 
