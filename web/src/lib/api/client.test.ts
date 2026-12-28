@@ -350,6 +350,53 @@ describe('search and link index client methods', () => {
     expect(res.related[0]?.path).toBe('Notes/Other.md');
   });
 
+  it('asks the server whether ask your notes is available', async () => {
+    const seen: string[] = [];
+    const fetchFn: FetchFn = async (input) => {
+      seen.push(input);
+      return new Response(JSON.stringify({ available: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+    const api = createApi(fetchFn);
+    const res = await api.askAvailable();
+    expect(new URL(seen[0] ?? '', 'https://ink.test').pathname).toBe('/api/ask');
+    expect(res.available).toBe(true);
+  });
+
+  it('posts a question to /api/ask and returns the answer with sources', async () => {
+    const requests: RequestInit[] = [];
+    const fetchFn: FetchFn = async (_input, init) => {
+      requests.push(init ?? {});
+      return new Response(
+        JSON.stringify({
+          answer: 'Calm is a habit [[Notes/calm.md]].',
+          sources: ['Notes/calm.md'],
+          model: 'fake/model',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+    const api = createApi(fetchFn);
+    const res = await api.ask('what is calm?');
+    expect(requests[0]?.method).toBe('POST');
+    expect(JSON.parse(String(requests[0]?.body))).toEqual({ question: 'what is calm?' });
+    expect(res.answer).toContain('[[Notes/calm.md]]');
+    expect(res.sources).toEqual(['Notes/calm.md']);
+    expect(res.model).toBe('fake/model');
+  });
+
+  it('surfaces a 503 from /api/ask as an ApiError with the error code', async () => {
+    const fetchFn: FetchFn = async () =>
+      new Response(
+        JSON.stringify({ error: { code: 'unavailable', message: 'the meaning index is empty' } }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } },
+      );
+    const api = createApi(fetchFn);
+    await expect(api.ask('q')).rejects.toMatchObject({ code: 'unavailable', status: 503 });
+  });
+
   it('requests the full link index', async () => {
     const seen: string[] = [];
     const fetchFn: FetchFn = async (input) => {

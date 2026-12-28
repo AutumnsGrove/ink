@@ -60,6 +60,9 @@ test.describe('search (S6b)', () => {
     await openApp(page);
     await goTo(page, 'Search');
     await expect(page.getByRole('heading', { level: 1, name: 'Search' })).toBeVisible();
+    // Ask your notes is hidden when the server has no key (S11, D117): the card is absent, not disabled.
+    await expect(page.getByRole('region', { name: 'Ask your notes' })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Ask your notes' })).toHaveCount(0);
     await expect(page.getByText('Type to search every note on this device.')).toBeVisible();
 
     const input = page.getByRole('textbox', { name: 'Search notes' });

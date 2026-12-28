@@ -2362,3 +2362,20 @@ Settled 2026-12-28 from the S11 plan review and her answers (qa round 44). S11 i
   corpus of ~15 notes and ~10 questions with expected paths, runs the real embed and answer models, and
   reports recall@8, citation validity and citation hit rate. Pass: recall@8 ≥ 90%, every citation
   resolves, ≥ 80% of questions cite an expected note. One real run is recorded, with its cost.
+
+## D118 — The ask panel: a card under the search bar, hidden when off
+
+Settled 2026-12-28 from the ask mockup (qa round 45). `mockups/ask.html` records the approved frames.
+
+- **Layout:** the ask card is the first thing under the Search screen's word-search bar and above the
+  folder/tag chips and results. "Ask your notes" eyebrow, a single serif input ("Ask a question about
+  your notes") with an accent **Ask** button; while waiting it says "Asking…" and "Reading your
+  notes…".
+- **The answer:** markdown rendered through the existing reading renderer (sanitised, G13), with
+  validated `[[path]]` citations shown as their note titles and opening the note on click; the answer
+  model's id sits small at the right of the card header once an answer is back. A **Sources** list of
+  the cited notes (title plus path) sits under the answer, each row opening that note. Errors are one
+  plain line (timeout, not ready, connection) — never a stack or a code.
+- **Off means hidden:** offline, with no `OPENROUTER_KEY`, or an empty index the card is not rendered
+  at all; no disabled placeholder. The client asks `GET /api/ask` (`{"available": bool}`) on the Search
+  screen and shows the card only when it is true; a `503` on submit shows the one-line not-ready text.

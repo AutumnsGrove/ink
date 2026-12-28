@@ -947,3 +947,15 @@ last embed are invisible to retrieval; no caps, citation rule or eval existed ye
   recorded.
 
 → D117.
+
+## Round 45 — 2026-12-28 — the ask panel mockup
+
+Shown `mockups/ask.html` (Search screen with the ask card: desktop variants "under the search bar" and
+"at the bottom", phone frames for answered / asking / off). Asked via qna:
+
+- **Layout:** "Tweak it (say what)" → she asked to see the mockup first, it was opened in the browser,
+  and then: "oh that looks great. no no that looks perfect."
+- **When ask is off:** "Hide the panel (as D117 says)" — offline, no `OPENROUTER_KEY` or an empty
+  index, the card is simply absent; Search reads as it does today.
+
+→ D118.

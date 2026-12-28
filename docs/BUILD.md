@@ -860,7 +860,9 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   notes; citations `[[path]]` validated against the retrieved set (others stripped to plain text); a
   Sources list under the answer; mockup approved before the panel; eval pass = recall@8 ≥ 90%, every
   citation resolves, ≥ 80% of questions cite an expected note, one real run recorded with cost. `decide`
-  is superseded: it is the typed-Decisions API and cannot return prose with citations.
+  is superseded: it is the typed-Decisions API and cannot return prose with citations. The ask panel's
+  mockup `mockups/ask.html` was approved (D118): a card under the search bar, answer + Sources list,
+  hidden when ask is off.
 - **Gates**: provider/model/scope settled 2026-12-28 (D117); the boundary is written before the first
   outbound call. The embedding index may ship before "ask your notes" if link suggestions, related
   notes or slip-box triage want it (D23); it needs her approval of the model and a `STACK.md` row first.
