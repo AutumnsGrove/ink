@@ -18,7 +18,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AutumnsGrove/ink/internal/answerer"
+	"github.com/AutumnsGrove/ink/internal/ask"
 	"github.com/AutumnsGrove/ink/internal/config"
+	"github.com/AutumnsGrove/ink/internal/embedder"
 	"github.com/AutumnsGrove/ink/internal/importer"
 	"github.com/AutumnsGrove/ink/internal/server"
 	"github.com/AutumnsGrove/ink/internal/store"
@@ -369,7 +372,13 @@ func runServe(ctx context.Context, args []string, stderr io.Writer) int {
 		}
 	}()
 
-	srv := server.New(version.Version, log, webui.Dist(), cfg, server.WithData(st, eng))
+	opts := []server.Option{server.WithData(st, eng)}
+	if cfg.OpenRouterKey != "" {
+		// Ask your notes (D117): the server gains two outbound calls (question embedding + chat answer)
+		// only when the key is configured; the boundary is written in homelab/docs/ink.md.
+		opts = append(opts, server.WithAsk(ask.NewService(st, embedder.New(cfg.OpenRouterKey, embedder.DefaultModel), answerer.New(cfg.OpenRouterKey, answerer.DefaultModel))))
+	}
+	srv := server.New(version.Version, log, webui.Dist(), cfg, opts...)
 	if err := srv.Run(ctx, cfg.Addr); err != nil {
 		fmt.Fprintf(stderr, "ink: serve: %v\n", err)
 		return 1

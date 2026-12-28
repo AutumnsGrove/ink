@@ -125,3 +125,30 @@ func TestLoadTrimsEnv(t *testing.T) {
 		t.Errorf("OwnerLogin not trimmed: %q", cfg.OwnerLogin)
 	}
 }
+
+func TestLoadOpenRouterKeyIsOptionalAndNeverRequired(t *testing.T) {
+	cfg, err := Load(lookup(validEnv()))
+	if err != nil {
+		t.Fatalf("Load without OPENROUTER_KEY: %v", err)
+	}
+	if cfg.OpenRouterKey != "" {
+		t.Errorf("OpenRouterKey = something while unset; ask must stay off")
+	}
+	env := validEnv()
+	env["OPENROUTER_KEY"] = "  sk-test-value  "
+	cfg, err = Load(lookup(env))
+	if err != nil {
+		t.Fatalf("Load with OPENROUTER_KEY: %v", err)
+	}
+	if cfg.OpenRouterKey != "sk-test-value" {
+		t.Errorf("OpenRouterKey not trimmed or not set")
+	}
+	for _, bad := range []string{"sk with space", "sk\nline", "sk\ttab"} {
+		env["OPENROUTER_KEY"] = bad
+		if _, err := Load(lookup(env)); err == nil {
+			t.Errorf("Load accepted a malformed OPENROUTER_KEY")
+		} else if strings.Contains(err.Error(), bad) {
+			t.Errorf("the config error echoes the secret value: %v", err)
+		}
+	}
+}

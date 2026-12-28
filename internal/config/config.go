@@ -29,6 +29,9 @@ type Config struct {
 	AllowedOrigins []string
 	DataDir        string
 	UpdateDir      string
+	// OpenRouterKey enables "ask your notes" (D117). It is optional: empty means ask is off. The value is
+	// never printed, logged or returned; only presence and shape are ever checked.
+	OpenRouterKey string
 }
 
 // Load reads and validates configuration from lookup. It returns an error naming the first bad value, never
@@ -77,7 +80,25 @@ func Load(lookup func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.AllowedOrigins = origins
+
+	key := get("OPENROUTER_KEY", "")
+	if err := validateSecret("OPENROUTER_KEY", key); err != nil {
+		return Config{}, err
+	}
+	cfg.OpenRouterKey = key
 	return cfg, nil
+}
+
+// validateSecret refuses a secret with whitespace or control characters, naming only the variable:
+// the value is never echoed.
+func validateSecret(name, value string) error {
+	if value == "" {
+		return nil
+	}
+	if strings.ContainsAny(value, " \t\r\n\x00") {
+		return fmt.Errorf("config: %s contains whitespace or control characters", name)
+	}
+	return nil
 }
 
 func validateAddr(addr string) error {
