@@ -84,6 +84,8 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ask.ErrNoIndex):
 			writeError(w, http.StatusServiceUnavailable, "unavailable", "the meaning index is empty")
 		default:
+			// Log only the stage class: never the question, a passage, a note or a provider message.
+			s.log.Warn("ask failed", "reason", askFailureReason(err))
 			writeError(w, http.StatusBadGateway, "upstream", "the answer model failed")
 		}
 		return
@@ -97,4 +99,22 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		"sources": sources,
 		"model":   out.Model,
 	})
+}
+
+// askFailureReason is the log-safe class of an ask error: which stage failed, never any content.
+func askFailureReason(err error) string {
+	switch {
+	case errors.Is(err, ask.ErrIndex):
+		return "index"
+	case errors.Is(err, ask.ErrNote):
+		return "note"
+	case errors.Is(err, ask.ErrEmbed):
+		return "embed"
+	case errors.Is(err, ask.ErrAnswer):
+		return "answer"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	default:
+		return "other"
+	}
 }

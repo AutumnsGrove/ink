@@ -38,6 +38,14 @@ var (
 	ErrQuestion = errors.New("ask: question is empty or too long")
 	// ErrNoIndex is an empty meaning index: there is nothing to retrieve from yet.
 	ErrNoIndex = errors.New("ask: the meaning index is empty")
+	// ErrIndex marks a failed index read.
+	ErrIndex = errors.New("ask: index read failed")
+	// ErrNote marks a failed note read.
+	ErrNote = errors.New("ask: note read failed")
+	// ErrEmbed marks a failed question embed; the server logs only this class, never provider text.
+	ErrEmbed = errors.New("ask: question embed failed")
+	// ErrAnswer marks a failed answer call; the server logs only this class, never provider text.
+	ErrAnswer = errors.New("ask: answer call failed")
 )
 
 // Chunk is one stored chunk vector offered to Rank.
@@ -285,7 +293,7 @@ func (s *Service) Ask(ctx context.Context, question string) (Answer, error) {
 	prompt := BuildPrompt(q, passages, MaxContextChars)
 	out, err := s.ans.Answer(ctx, prompt.System, prompt.User)
 	if err != nil {
-		return Answer{}, fmt.Errorf("ask: answer: %w", err)
+		return Answer{}, fmt.Errorf("%w: %w", ErrAnswer, err)
 	}
 	text, sources := ValidateCitations(out.Text, allowed)
 	if sources == nil {
@@ -307,7 +315,7 @@ func (s *Service) Ask(ctx context.Context, question string) (Answer, error) {
 func (s *Service) Ready(ctx context.Context) (bool, error) {
 	ok, err := s.store.HasAskChunks(ctx, s.emb.Model())
 	if err != nil {
-		return false, fmt.Errorf("ask: check the meaning index: %w", err)
+		return false, fmt.Errorf("%w: %w", ErrIndex, err)
 	}
 	return ok, nil
 }
@@ -318,17 +326,17 @@ func (s *Service) retrieve(ctx context.Context, q string) ([]Passage, error) {
 	model := s.emb.Model()
 	rows, err := s.store.AskChunks(ctx, model)
 	if err != nil {
-		return nil, fmt.Errorf("ask: read the meaning index: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrIndex, err)
 	}
 	if len(rows) == 0 {
 		return nil, ErrNoIndex
 	}
 	embedded, err := s.emb.Embed(ctx, []string{q})
 	if err != nil {
-		return nil, fmt.Errorf("ask: embed the question: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrEmbed, err)
 	}
 	if len(embedded.Vectors) != 1 {
-		return nil, fmt.Errorf("ask: the embedder returned %d vectors for one question", len(embedded.Vectors))
+		return nil, fmt.Errorf("%w: returned %d vectors for one question", ErrEmbed, len(embedded.Vectors))
 	}
 	chunks := make([]Chunk, 0, len(rows))
 	for _, r := range rows {
@@ -348,7 +356,7 @@ func (s *Service) retrieve(ctx context.Context, q string) ([]Passage, error) {
 			continue
 		}
 		if noteErr != nil {
-			return nil, fmt.Errorf("ask: read a note: %w", noteErr)
+			return nil, fmt.Errorf("%w: %w", ErrNote, noteErr)
 		}
 		contents[h.Path] = note.Content
 	}

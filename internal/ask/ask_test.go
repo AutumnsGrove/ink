@@ -467,3 +467,36 @@ func TestService_ReadyReflectsTheCurrentIndexWithoutCallingAModel(t *testing.T) 
 		t.Errorf("Ready called a model: embed %d, answer %d", emb.calls, ans.calls)
 	}
 }
+
+func TestService_StageErrorsCarrySentinelClasses(t *testing.T) {
+	st, emb, ans := newWorld()
+	emb.err = errors.New("provider said something")
+	svc := NewService(st, emb, ans)
+	if _, err := svc.Ask(context.Background(), "a question"); !errors.Is(err, ErrEmbed) {
+		t.Errorf("embed failure = %v, want ErrEmbed", err)
+	}
+	emb.err = nil
+	bad := &shortEmbedder{}
+	if _, err := NewService(st, bad, ans).Ask(context.Background(), "a question"); !errors.Is(err, ErrEmbed) {
+		t.Errorf("vector-count failure = %v, want ErrEmbed", err)
+	}
+	emb.err = nil
+	ans.err = errors.New("provider said something")
+	if _, err := svc.Ask(context.Background(), "a question"); !errors.Is(err, ErrAnswer) {
+		t.Errorf("answer failure = %v, want ErrAnswer", err)
+	}
+	ans.err = nil
+	st.noteErr = errors.New("db down")
+	if _, err := svc.Ask(context.Background(), "a question"); !errors.Is(err, ErrNote) {
+		t.Errorf("note failure = %v, want ErrNote", err)
+	}
+}
+
+// shortEmbedder answers with no vectors, the wrong-vector-count case.
+type shortEmbedder struct{}
+
+func (shortEmbedder) Model() string { return "fake/embed" }
+
+func (shortEmbedder) Embed(context.Context, []string) (embedder.Result, error) {
+	return embedder.Result{Model: "fake/embed"}, nil
+}
