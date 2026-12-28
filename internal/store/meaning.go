@@ -311,12 +311,14 @@ type AskChunk struct {
 // current head hash with model: the candidate set `POST /api/ask` ranks the embedded question against.
 // An index with no rows, or one behind the vault, gives what is current and nothing stale.
 func (s *Store) AskChunks(ctx context.Context, model string) ([]AskChunk, error) {
+	// No SQL ORDER BY: it would sort rows carrying the whole vector blob, spilling tens of megabytes to
+	// SQLite's temp store (which is a 16 MiB tmpfs in the container, so the read failed with "disk or
+	// database is full"). Sort the decoded rows in Go instead.
 	rows, err := s.readers.QueryContext(ctx, `
 		SELECT e.path, e.chunk, e.vector
 		FROM embeddings e JOIN files f ON f.path = e.path
 		WHERE e.model = ? AND f.deleted = 0 AND f.kind = 'note' AND f.head_hash = e.head_hash
-		  AND substr(f.path, 1, 5) <> '_ink/'
-		ORDER BY e.path, e.chunk`, model)
+		  AND substr(f.path, 1, 5) <> '_ink/'`, model)
 	if err != nil {
 		return nil, fmt.Errorf("store: ask chunks: %w", err)
 	}
@@ -337,7 +339,16 @@ func (s *Store) AskChunks(ctx context.Context, model string) ([]AskChunk, error)
 		c.Vector = v
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: ask chunks: %w", err)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Path != out[j].Path {
+			return out[i].Path < out[j].Path
+		}
+		return out[i].Chunk < out[j].Chunk
+	})
+	return out, nil
 }
 
 // HasAskChunks reports whether at least one current chunk vector exists for model: the readiness check
