@@ -336,7 +336,7 @@ func (s *Service) retrieve(ctx context.Context, q string) ([]Passage, error) {
 		return nil, fmt.Errorf("%w: %w", ErrEmbed, err)
 	}
 	if len(embedded.Vectors) != 1 {
-		return nil, fmt.Errorf("ask: the embedder returned %d vectors for one question", len(embedded.Vectors))
+		return nil, fmt.Errorf("%w: returned %d vectors for one question", ErrEmbed, len(embedded.Vectors))
 	}
 	chunks := make([]Chunk, 0, len(rows))
 	for _, r := range rows {
