@@ -42,9 +42,17 @@ describe('attachmentPath', () => {
     });
   });
 
-  it('never collides with an existing attachment, case-insensitively', () => {
+  it('never collides with an existing attachment path, case-insensitively', () => {
     const now = new Date(2026, 11, 28);
     const existing = ['attachments/2026/12/canal.png', 'attachments/2026/12/Canal-2.png'];
     expect(attachmentPath('canal.png', 'image/png', existing, now).name).toBe('canal-3.png');
+  });
+
+  it('never reuses a basename that exists in another folder, because embeds are bare names', () => {
+    const now = new Date(2026, 11, 28);
+    const existing = ['attachments/canal.png', 'attachments/2026/11/Canal-2.png'];
+    const out = attachmentPath('canal.png', 'image/png', existing, now);
+    expect(out.name).toBe('canal-3.png');
+    expect(out.path).toBe('attachments/2026/12/canal-3.png');
   });
 });

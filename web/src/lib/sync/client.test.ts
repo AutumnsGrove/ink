@@ -1342,6 +1342,30 @@ describe('the phone cache and attachments (S8b)', () => {
     expect(phone.replica.blobs.has(hash)).toBe(false);
   });
 
+  it('removes a just-saved attachment only while its blob.put is still queued (D119)', async () => {
+    const server = new FakeServer();
+    const laptop = makeClient('dev-a', server);
+    await laptop.ready;
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    // Still queued: the blob.put leaves the outbox and nothing is sent.
+    await laptop.client.saveAttachment('attachments/2026/12/gone.png', png, 'image/png');
+    expect(await laptop.client.removeAttachment('attachments/2026/12/gone.png')).toBe(true);
+    expect(laptop.replica.outbox()).toHaveLength(0);
+    expect(laptop.replica.attachments.get('attachments/2026/12/gone.png')?.deleted).toBe(true);
+    await laptop.client.sync();
+    expect(server.uploaded.size).toBe(0);
+    // Already synced: there is no attachment-delete op, so it stays and the caller is told so.
+    await laptop.client.saveAttachment('attachments/2026/12/kept.png', png, 'image/png');
+    await laptop.client.sync();
+    expect(laptop.replica.outbox()).toHaveLength(0);
+    expect(await laptop.client.removeAttachment('attachments/2026/12/kept.png')).toBe(false);
+    expect(laptop.replica.outbox()).toHaveLength(0);
+    expect(laptop.replica.attachments.get('attachments/2026/12/kept.png')?.deleted).toBe(false);
+    // Removing an absent attachment is a quiet no.
+    expect(await laptop.client.removeAttachment('attachments/2026/12/never.png')).toBe(false);
+    expect(laptop.replica.outbox()).toHaveLength(0);
+  });
+
   it('records who and when deleted a note for the trash list, and syncs the tombstone', async () => {
     const server = new FakeServer();
     const a = makeClient('dev-a', server);

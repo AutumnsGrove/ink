@@ -46,8 +46,10 @@ function safeStem(original: string): string {
 }
 
 /**
- * Picks the attachment path and bare name for one image: `attachments/<YYYY>/<MM>/<stem>.<ext>`, with a
- * `-2`, `-3`, … suffix when that path (folded, like the vault's collision rule) is already taken.
+ * Picks the attachment path and bare name for one image: `attachments/<YYYY>/<MM>/<stem>.<ext>`. The bare
+ * name must be unique across every live attachment, not just this folder: the embed is a bare
+ * `![[name.ext]]` and a duplicate would resolve to whichever attachment the ranker prefers. A `-2`, `-3`,
+ * … suffix is added until neither the path nor the basename (both folded) is taken.
  */
 export function attachmentPath(
   originalName: string,
@@ -59,10 +61,11 @@ export function attachmentPath(
   const stem = safeStem(originalName);
   const year = String(now.getFullYear()).padStart(4, '0');
   const month = String(now.getMonth() + 1).padStart(2, '0');
-  const taken = new Set(existingPaths.map((p) => foldPath(p)));
+  const takenPaths = new Set(existingPaths.map((p) => foldPath(p)));
+  const takenNames = new Set(existingPaths.map((p) => foldPath(p.slice(p.lastIndexOf('/') + 1))));
   let name = `${stem}.${ext}`;
   let path = `attachments/${year}/${month}/${name}`;
-  for (let n = 2; taken.has(foldPath(path)); n++) {
+  for (let n = 2; takenPaths.has(foldPath(path)) || takenNames.has(foldPath(name)); n++) {
     name = `${stem}-${n}.${ext}`;
     path = `attachments/${year}/${month}/${name}`;
   }

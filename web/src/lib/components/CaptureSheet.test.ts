@@ -26,6 +26,7 @@ function stubSession(overrides: Record<string, unknown> = {}): InkSession {
       path: `attachments/2026/12/${file.name}`,
       name: file.name,
     })),
+    removeAttachment: vi.fn(async () => undefined),
     pickerLocal: vi.fn(async () => ({
       local: [
         {
@@ -123,6 +124,7 @@ describe('CaptureSheet editor parity (D119)', () => {
     await waitFor(() => expect(session.capture).toHaveBeenCalledTimes(1));
     expect(session.saveAttachment).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'canal.png' }),
+      false,
     );
     const arg = (session.capture as unknown as { mock: { calls: unknown[][] } }).mock
       .calls[0]?.[0] as {
@@ -131,6 +133,55 @@ describe('CaptureSheet editor parity (D119)', () => {
     };
     expect(arg.text).toBe('Canal path in the rain.\n\n![[canal.png]]');
     expect(arg.dest).toBe('today');
+    expect(session.closeCapture).toHaveBeenCalled();
+  });
+
+  it('names and creates a create row in the capture destination folder, not the open note', async () => {
+    const createRow = {
+      type: 'create' as const,
+      title: 'Create note "Brand new thing"',
+      path: 'Journal/2026/Brand new thing.md',
+      insert: 'Brand new thing',
+    };
+    const session = mount({
+      pickerLocal: vi.fn(async () => ({ local: [], files: [], create: createRow })),
+      pickerMerge: (_l: unknown[], _r: unknown[], _f: unknown, create: unknown) => [create],
+    });
+    const box = screen.getByRole('textbox', {
+      name: 'What do you want to capture?',
+    }) as HTMLTextAreaElement;
+    typeInto(box, 'see [[Brand new');
+    await screen.findByRole('option', { name: /Create note "Brand new thing"/ });
+    await fireEvent.click(screen.getByRole('option', { name: /Create note "Brand new thing"/ }));
+    await waitFor(() =>
+      expect(session.createLinkedNote).toHaveBeenCalledWith('Brand new thing', 'Journal/2026/'),
+    );
+  });
+
+  it('removes photos written for a capture that failed, and reuses fresh names on retry', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:canal');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const capture = vi
+      .fn()
+      .mockResolvedValueOnce('That title is not valid.')
+      .mockResolvedValueOnce(null);
+    const session = mount({ capture });
+    const input = document.querySelector<HTMLInputElement>('input.photo-input')!;
+    const file = new File(['png-bytes'], 'canal.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    await fireEvent.change(input);
+    await screen.findByText('canal.png');
+
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() =>
+      expect(session.removeAttachment).toHaveBeenCalledWith('attachments/2026/12/canal.png'),
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain('That title is not valid.');
+    // The chip is still pending, unsaved, and a retry writes the photo again rather than closing.
+    expect(screen.getByText('canal.png')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+    expect(session.saveAttachment).toHaveBeenCalledTimes(2);
     expect(session.closeCapture).toHaveBeenCalled();
   });
 

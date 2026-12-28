@@ -3,10 +3,11 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte';
 
   import type { InkSession } from '../app/session.svelte';
-  import { CAPTURE_DESTS, type CaptureDest } from '../app/capture';
+  import { CAPTURE_DESTS, captureTarget, type CaptureDest } from '../app/capture';
   import type { Command } from '../app/commands';
   import type { Draft } from '../app/draft';
   import { folderCrumb } from '../app/folders';
+  import { folderOf } from '../app/paths';
   import { applyTrigger, formatText, triggerInText, type TextCommand } from '../app/textedit';
   import { imageMediaType, MAX_ATTACHMENT_BYTES } from '../app/attachmentName';
   import type { LinkTrigger, PickerOption } from '../app/wiki';
@@ -38,7 +39,13 @@
 
   // Picked photos wait here until Save (D119): Discard or closing without saving leaves nothing in the
   // vault. On Save each is written through session.saveAttachment and appended as `![[name]]`.
-  type PendingPhoto = { file: File; name: string; url: string };
+  type PendingPhoto = {
+    file: File;
+    name: string;
+    url: string;
+    /** Set once the bytes are written on a save attempt, so a retry never writes a second copy. */
+    saved?: { path: string; name: string };
+  };
   let photos = $state<PendingPhoto[]>([]);
 
   const dirty = $derived(title.trim() !== '' || text.trim() !== '' || photos.length > 0);
@@ -194,7 +201,7 @@
       return;
     }
     pickerLabel = trigger.embed ? 'Embed a note or file' : 'Link to a note or create one';
-    const local = await session.pickerLocal(trigger.query, trigger.embed, '');
+    const local = await session.pickerLocal(trigger.query, trigger.embed, linkSource);
     if (token !== pickerToken) return;
     pickerOptions = session.pickerMerge(local.local, [], local.files, local.create);
     const query = trigger.query;
@@ -256,7 +263,7 @@
     if (!option || !trigger) return;
     if (option.type === 'create') {
       const token = pickerToken;
-      void session.createLinkedNote(option.insert).then((res) => {
+      void session.createLinkedNote(option.insert, linkSource).then((res) => {
         if (!res.ok) {
           if (pickerToken === token) {
             session.toast = { message: res.error };
@@ -356,6 +363,13 @@
   }
   const todayPath = $derived(session.todayInfo?.path ?? 'today');
   const offline = $derived(session.syncDot === 'offline');
+  // A create row names and creates a new note relative to the capture's own destination folder (D119):
+  // the New note folder, Inbox for Fleeting, or the daily note's folder for Today — not whatever note
+  // happens to be open behind the sheet.
+  const linkFolder = $derived(
+    dest === 'note' ? folder : dest === 'fleeting' ? 'Inbox' : folderOf(todayPath),
+  );
+  const linkSource = $derived(linkFolder === '' ? '' : `${linkFolder}/`);
 
   const destIcons = { note: FilePlus, fleeting: Zap, today: CalendarDays } as const;
   const destPhrase: Record<CaptureDest, string> = {
@@ -414,48 +428,90 @@
     return { title, text: commandMode ? '' : text, folder: session.captureFolder, alsoLog };
   }
 
+  async function cleanupWritten(written: { path: string; name: string }[]): Promise<void> {
+    for (const w of written) await session.removeAttachment(w.path);
+  }
+
   async function save(): Promise<void> {
     if (saving) return;
     if (text.trim() === '' && photos.length === 0) return;
-    saving = true;
-    error = null;
     const sent = snapshot();
-    // Pending photos are written now (D119): bytes + outbox op via session.saveAttachment, then their
-    // `![[name]]` embeds go into the text. A failure stops before the note is written.
-    const embeds: string[] = [];
-    for (const photo of photos) {
-      const res = await session.saveAttachment(photo.file);
-      if (!res.ok) {
-        saving = false;
-        error = res.error;
+    const destNow = dest;
+    const baseText = sent.text.replace(/\r\n/g, '\n').trim();
+    const placeholder = baseText === '' && photos.length > 0 ? 'photo' : baseText;
+    // Validate the target before writing any photo: a refused title must not leave attachments behind.
+    if (placeholder === '') {
+      error = 'Write something to capture first.';
+      return;
+    }
+    if (destNow !== 'today') {
+      const target = captureTarget({
+        titleInput: destNow === 'fleeting' ? '' : sent.title,
+        text: placeholder,
+        folder: destNow === 'fleeting' ? 'Inbox' : sent.folder,
+        existingPaths: session.notes.map((n) => n.path),
+      });
+      if (!target.ok) {
+        error = target.error;
         return;
       }
-      embeds.push(`![[${res.name}]]`);
     }
-    let outText = text;
+    saving = true;
+    error = null;
+    const written: { path: string; name: string }[] = [];
+    const embeds: string[] = [];
+    // Photos already saved on an earlier attempt are reused, never written twice (D119).
+    const nextPhotos: PendingPhoto[] = [];
+    for (const photo of photos) {
+      let saved = photo.saved;
+      if (!saved) {
+        const res = await session.saveAttachment(photo.file, false);
+        if (!res.ok) {
+          saving = false;
+          await cleanupWritten(written);
+          error = res.error;
+          return;
+        }
+        saved = { path: res.path, name: res.name };
+        written.push(saved);
+      }
+      nextPhotos.push({ ...photo, saved });
+      embeds.push(`![[${saved.name}]]`);
+    }
+    photos = nextPhotos;
+    let outText = sent.text;
     if (embeds.length > 0) {
-      const base = text.replace(/\r\n/g, '\n').trimEnd();
+      const base = sent.text.replace(/\r\n/g, '\n').trimEnd();
       outText = base === '' ? embeds.join('\n') : `${base}\n\n${embeds.join('\n')}`;
     }
     const captureError = await session.capture({
-      dest,
-      title,
+      dest: destNow,
+      title: sent.title,
       text: outText,
-      folder,
-      alsoLog: dest === 'today' ? false : alsoLog,
+      folder: sent.folder,
+      alsoLog: destNow === 'today' ? false : sent.alsoLog,
     });
     saving = false;
     if (captureError !== null) {
+      // The note did not land: remove the attachments written for it and keep the chips unsaved so a
+      // retry writes fresh ones instead of leaving orphans or suffix copies behind.
+      await cleanupWritten(written);
+      const removed = new Set(written.map((w) => w.path));
+      photos = photos.map((p) =>
+        p.saved && removed.has(p.saved.path) ? { ...p, saved: undefined } : p,
+      );
       error = captureError;
       return;
     }
+    // Saved: consume the photos that were written, leaving any picked while the save was in flight.
+    const consumed = new Set(nextPhotos);
+    for (const p of photos) if (consumed.has(p)) URL.revokeObjectURL(p.url);
+    photos = photos.filter((p) => !consumed.has(p));
     // Only what was sent is forgotten. Anything changed meanwhile, here or in a reopened sheet, stays.
     if (JSON.stringify(session.drafts.read() ?? sent) !== JSON.stringify(sent)) {
       error = 'Saved. What you changed since then is still here.';
       return;
     }
-    for (const p of photos) URL.revokeObjectURL(p.url);
-    photos = [];
     session.drafts.keep(null);
     session.closeCapture();
   }

@@ -1096,11 +1096,13 @@ export class InkSession {
     return work;
   }
 
-  /** Creates the note named by the picker's create row without navigating (D89). */
+  /** Creates the note named by the picker's create row without navigating (D89). sourcePath decides
+   * the folder for a bare name — the editor passes its open note, the capture sheet its destination. */
   async createLinkedNote(
     rawTarget: string,
+    sourcePath?: string,
   ): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
-    return this.createNoteForLink(rawTarget);
+    return this.createNoteForLink(rawTarget, sourcePath);
   }
 
   private async pickerData(): Promise<{
@@ -1524,6 +1526,7 @@ export class InkSession {
    */
   async saveAttachment(
     file: File,
+    push = true,
   ): Promise<{ ok: true; path: string; name: string } | { ok: false; error: string }> {
     if (!this.client) return { ok: false, error: 'Photos cannot be saved yet.' };
     const mediaType = imageMediaType(file.name, file.type);
@@ -1535,7 +1538,7 @@ export class InkSession {
       return { ok: false, error: 'That image is over the 64 MiB cap.' };
     }
     try {
-      const existing = await this.client.allAttachments();
+      const existing = (await this.client.allAttachments()).filter((a) => !a.deleted);
       const { path, name } = attachmentPath(
         file.name,
         mediaType,
@@ -1543,10 +1546,26 @@ export class InkSession {
         new SvelteDate(),
       );
       await this.client.saveAttachment(path, file, mediaType);
-      this.pushSoon();
+      // The capture sheet passes push=false so a photo is only pushed once its note actually saves.
+      if (push) this.pushSoon();
       return { ok: true, path, name };
     } catch {
       return { ok: false, error: 'That photo could not be saved.' };
+    }
+  }
+
+  /**
+   * Removes a just-saved attachment that is no longer wanted (D119) while its blob.put is still queued:
+   * it leaves the outbox and its replica row is marked deleted, so nothing reaches the server. An
+   * already-synced attachment is left alone (sync has no attachment-delete op).
+   */
+  async removeAttachment(path: string): Promise<boolean> {
+    if (!this.client) return false;
+    try {
+      return await this.client.removeAttachment(path);
+    } catch {
+      // Best effort: a failed cleanup leaves an unused attachment, never a broken note.
+      return false;
     }
   }
 
