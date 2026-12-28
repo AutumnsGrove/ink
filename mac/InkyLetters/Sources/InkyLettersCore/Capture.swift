@@ -187,7 +187,7 @@ public enum Capture {
         var folder = folder.precomposedStringWithCanonicalMapping
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let title: String
+        var title: String
         if !raw.isEmpty {
             var t = raw
             if t.lowercased().hasSuffix(".md") {
@@ -207,6 +207,8 @@ public enum Capture {
         } else {
             title = deriveTitle(text)
         }
+        // A derived title can carry decomposed Unicode from pasted text; the vault path must be NFC.
+        title = title.precomposedStringWithCanonicalMapping
         let folderSegs = folder.isEmpty
             ? []
             : folder.split(separator: "/", omittingEmptySubsequences: false)

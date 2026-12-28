@@ -2310,7 +2310,8 @@ Settled 2026-12-27 while building the M2 slice designed in D112; the calls D112 
   stops at today; the file is created only on the first write.
 - **Closing capture keeps the words (D95 parity), per device.** Closing the sheet (×, scrim, Escape)
   keeps the typed words and destination in `UserDefaults` (`ink.desktop.captureDraft`), restored on
-  reopen and launch; Discard clears them and Save clears after success. The last destination is
+  reopen and launch; Discard takes a second click ("Tap again to discard", reset when typing or
+  reopening) to clear them and Save clears after success. The last destination is
   remembered (`ink.desktop.captureDestination`), Today preselected for `Add to today` and first run. The
   sheet lists Fleeting then Today, matching the web pill order with New note left for M3.
 - **Keys:** `n` opens capture (remembered destination), `d` opens Today, `⌘↩` saves, Escape closes

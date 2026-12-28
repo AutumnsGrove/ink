@@ -275,6 +275,16 @@ private func instant(_ iso: String) -> Date {
         #expect(third == .ok(path: "Inbox/Bread tonight 3.md", title: "Bread tonight 3"))
     }
 
+    @Test func normalizesADecomposedUnicodeTitleToNFC() {
+        let decomposed = "cafe\u{301} notes"
+        let composed = "caf\u{00E9} notes"
+        let got = Capture.captureTarget(titleInput: "", text: decomposed, folder: "Inbox", existingPaths: [])
+        #expect(got == .ok(path: "Inbox/\(composed).md", title: composed))
+        guard case .ok(let path, _) = got else { return }
+        #expect(path.precomposedStringWithCanonicalMapping == path)
+        #expect(Capture.captureTarget(titleInput: decomposed, text: "x", folder: "Inbox", existingPaths: []) == .ok(path: "Inbox/\(composed).md", title: composed))
+    }
+
     @Test func derivesAnUntitledPathForTextThatYieldsNoTitle() {
         let got = Capture.captureTarget(titleInput: "", text: "!!", folder: "Inbox", existingPaths: [])
         #expect(got == .ok(path: "Inbox/Untitled.md", title: "Untitled"))

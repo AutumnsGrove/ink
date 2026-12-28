@@ -52,9 +52,13 @@ final class ReaderModel: ObservableObject {
     }
     @Published var captureText = "" {
         didSet {
-            if captureText != oldValue { persistDraft() }
+            if captureText != oldValue {
+                discardArmed = false
+                persistDraft()
+            }
         }
     }
+    @Published var discardArmed = false
     @Published var captureAlsoLog = false {
         didSet {
             if captureAlsoLog != oldValue { persistDraft() }
@@ -245,6 +249,7 @@ final class ReaderModel: ObservableObject {
         if let destination {
             captureDestination = destination
         }
+        discardArmed = false
         captureError = nil
         captureOpen = true
     }
@@ -252,11 +257,26 @@ final class ReaderModel: ObservableObject {
     /// Closing keeps the typed words as a device-local draft (D95).
     func closeCapture() {
         captureOpen = false
+        discardArmed = false
         captureError = nil
+    }
+
+    /// Discard takes a second click while there are typed words, like the web's armed button.
+    func requestDiscard() {
+        if captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            discardCapture()
+            return
+        }
+        if !discardArmed {
+            discardArmed = true
+            return
+        }
+        discardCapture()
     }
 
     func discardCapture() {
         captureOpen = false
+        discardArmed = false
         captureError = nil
         captureText = ""
         captureAlsoLog = false
@@ -300,6 +320,7 @@ final class ReaderModel: ObservableObject {
             }
             reloadNotes()
             captureOpen = false
+            discardArmed = false
             captureError = nil
             captureText = ""
             captureAlsoLog = false
