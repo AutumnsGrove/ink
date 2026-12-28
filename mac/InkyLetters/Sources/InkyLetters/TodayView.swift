@@ -401,20 +401,22 @@ struct CaptureSheetView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color.inkFaint)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Discard") {
-                model.discardCapture()
+            Button {
+                model.requestDiscard()
+            } label: {
+                Text(model.discardArmed ? "Tap again to discard" : "Discard")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(model.discardArmed ? Color.inkAlert : Color.inkDim)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.inkSunk)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(model.discardArmed ? Color.inkAlert : Color.inkRuleStrong, lineWidth: 1)
+                    )
             }
             .buttonStyle(.plain)
-            .font(.system(size: 12.5))
-            .foregroundStyle(Color.inkDim)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.inkSunk)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color.inkRuleStrong, lineWidth: 1)
-            )
             Button {
                 model.saveCapture()
             } label: {
