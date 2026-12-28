@@ -428,17 +428,30 @@
     return { title, text: commandMode ? '' : text, folder: session.captureFolder, alsoLog };
   }
 
-  async function cleanupWritten(written: { path: string; name: string }[]): Promise<void> {
-    for (const w of written) await session.removeAttachment(w.path);
+  /**
+   * Removes the attachments this save attempt wrote, dropping the chips' saved result only for the ones
+   * actually removed: an attachment that was already pushed (or could not be removed) stays live, and
+   * its chip keeps `saved` so a retry reuses it instead of writing a suffixed copy.
+   */
+  async function cleanupWritten(
+    written: { file: File; path: string; name: string }[],
+  ): Promise<void> {
+    for (const entry of written) {
+      if (await session.removeAttachment(entry.path)) {
+        photos = photos.map((p) => (p.file === entry.file ? { ...p, saved: undefined } : p));
+      }
+    }
   }
 
   async function save(): Promise<void> {
     if (saving) return;
-    if (text.trim() === '' && photos.length === 0) return;
+    // The chips present when Save was pressed; a chip picked while this save is in flight is left alone.
+    const picked = photos.slice();
+    if (text.trim() === '' && picked.length === 0) return;
     const sent = snapshot();
     const destNow = dest;
     const baseText = sent.text.replace(/\r\n/g, '\n').trim();
-    const placeholder = baseText === '' && photos.length > 0 ? 'photo' : baseText;
+    const placeholder = baseText === '' && picked.length > 0 ? 'photo' : baseText;
     // Validate the target before writing any photo: a refused title must not leave attachments behind.
     if (placeholder === '') {
       error = 'Write something to capture first.';
@@ -458,11 +471,9 @@
     }
     saving = true;
     error = null;
-    const written: { path: string; name: string }[] = [];
+    const written: { file: File; path: string; name: string }[] = [];
     const embeds: string[] = [];
-    // Photos already saved on an earlier attempt are reused, never written twice (D119).
-    const nextPhotos: PendingPhoto[] = [];
-    for (const photo of photos) {
+    for (const photo of picked) {
       let saved = photo.saved;
       if (!saved) {
         const res = await session.saveAttachment(photo.file, false);
@@ -473,12 +484,12 @@
           return;
         }
         saved = { path: res.path, name: res.name };
-        written.push(saved);
+        written.push({ file: photo.file, path: res.path, name: res.name });
+        // Stamp the chip at once so a cleanup that cannot remove the file still lets a retry reuse it.
+        photos = photos.map((p) => (p.file === photo.file ? { ...p, saved } : p));
       }
-      nextPhotos.push({ ...photo, saved });
       embeds.push(`![[${saved.name}]]`);
     }
-    photos = nextPhotos;
     let outText = sent.text;
     if (embeds.length > 0) {
       const base = sent.text.replace(/\r\n/g, '\n').trimEnd();
@@ -493,20 +504,14 @@
     });
     saving = false;
     if (captureError !== null) {
-      // The note did not land: remove the attachments written for it and keep the chips unsaved so a
-      // retry writes fresh ones instead of leaving orphans or suffix copies behind.
       await cleanupWritten(written);
-      const removed = new Set(written.map((w) => w.path));
-      photos = photos.map((p) =>
-        p.saved && removed.has(p.saved.path) ? { ...p, saved: undefined } : p,
-      );
       error = captureError;
       return;
     }
-    // Saved: consume the photos that were written, leaving any picked while the save was in flight.
-    const consumed = new Set(nextPhotos);
-    for (const p of photos) if (consumed.has(p)) URL.revokeObjectURL(p.url);
-    photos = photos.filter((p) => !consumed.has(p));
+    // Saved: consume the photos that were sent, leaving any chip picked while the save was in flight.
+    const sentFiles = new Set(picked.map((p) => p.file));
+    for (const p of photos) if (sentFiles.has(p.file)) URL.revokeObjectURL(p.url);
+    photos = photos.filter((p) => !sentFiles.has(p.file));
     // Only what was sent is forgotten. Anything changed meanwhile, here or in a reopened sheet, stays.
     if (JSON.stringify(session.drafts.read() ?? sent) !== JSON.stringify(sent)) {
       error = 'Saved. What you changed since then is still here.';

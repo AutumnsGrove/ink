@@ -26,7 +26,7 @@ function stubSession(overrides: Record<string, unknown> = {}): InkSession {
       path: `attachments/2026/12/${file.name}`,
       name: file.name,
     })),
-    removeAttachment: vi.fn(async () => undefined),
+    removeAttachment: vi.fn(async () => true),
     pickerLocal: vi.fn(async () => ({
       local: [
         {
@@ -183,6 +183,78 @@ describe('CaptureSheet editor parity (D119)', () => {
     await waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
     expect(session.saveAttachment).toHaveBeenCalledTimes(2);
     expect(session.closeCapture).toHaveBeenCalled();
+  });
+
+  it('reuses a saved photo on retry when cleanup could not remove it', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:canal');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const capture = vi
+      .fn()
+      .mockResolvedValueOnce('That title is not valid.')
+      .mockResolvedValueOnce(null);
+    const session = mount({
+      capture,
+      removeAttachment: vi.fn(async () => false),
+    });
+    const input = document.querySelector<HTMLInputElement>('input.photo-input')!;
+    const file = new File(['png-bytes'], 'canal.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    await fireEvent.change(input);
+    await screen.findByText('canal.png');
+
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(session.removeAttachment).toHaveBeenCalled());
+    expect((await screen.findByRole('alert')).textContent).toContain('That title is not valid.');
+    // The attachment is still live, so the retry reuses it instead of writing a -2 copy.
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+    expect(session.saveAttachment).toHaveBeenCalledTimes(1);
+    const second = (capture as unknown as { mock: { calls: unknown[][] } }).mock.calls[1]?.[0] as {
+      text: string;
+    };
+    expect(second.text).toContain('![[canal.png]]');
+    expect(session.closeCapture).toHaveBeenCalled();
+  });
+
+  it('leaves a photo picked while the save was in flight out of that save', async () => {
+    vi.spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:first')
+      .mockReturnValueOnce('blob:second');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const capture = vi.fn(async () => {
+      await held;
+      return null;
+    });
+    const session = mount({ capture });
+    const input = document.querySelector<HTMLInputElement>('input.photo-input')!;
+    const first = new File(['one'], 'first.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [first], configurable: true });
+    await fireEvent.change(input);
+    await screen.findByText('first.png');
+    typeInto(
+      screen.getByRole('textbox', { name: 'What do you want to capture?' }) as HTMLTextAreaElement,
+      'words',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+    // A second photo is picked while Save is waiting on the capture.
+    const second = new File(['two'], 'second.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [second], configurable: true });
+    await fireEvent.change(input);
+    await screen.findByText('second.png');
+    release();
+    await waitFor(() => expect(session.closeCapture).toHaveBeenCalled());
+    const arg = (capture as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]?.[0] as {
+      text: string;
+    };
+    expect(arg.text).toContain('![[first.png]]');
+    expect(arg.text).not.toContain('second.png');
+    // The photo picked mid-save is still waiting as a chip.
+    expect(screen.getByText('second.png')).toBeTruthy();
+    expect(screen.queryByText('first.png')).toBeNull();
   });
 
   it('Discard drops pending photos without saving them', async () => {
