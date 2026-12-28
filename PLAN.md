@@ -81,8 +81,9 @@ publishing platform.
 
 - **AI (D13, optional):** first feature is **ask your notes** — RAG Q&A that cites `[[notes]]`. The
   embeddings it retrieves over are already here (S6b, D98/D100: OpenRouter through Nova's `embed` contract,
-  `perplexity/pplx-embed-v1-0.6b`, vectors in SQLite); generation goes through OpenRouter following the
-  house `decide` contract. Deliberately open-ended: no fixed model/feature contract yet.
+  `perplexity/pplx-embed-v1-0.6b`, vectors in SQLite); generation goes through OpenRouter via Nova's
+  chat seam (`provider/chat` over `provider/openrouter`, D117). The model and scope were open-ended
+  until the S11 gate.
 - **Integrations (D14):** a `POST /api/ingest` endpoint with a per-service token and structured JSON, writing
   one canonical note per service/doc. The pitch names Sepia, pixelsort-go, Harbor and Outpost; which goes
   first is settled when that slice is scheduled.
@@ -200,8 +201,8 @@ canvases; plugins include dataview, Raindrop highlights, quickadd and daily note
 ### AI and integrations (later)
 
 - AI (D13): first feature is ask your notes. Embeddings through OpenRouter via Nova's `embed` contract
-  (settled in S6b, D98/D100), generation via OpenRouter with the house `decide` contract where useful; a
-  real model only ever in an operator-run
+  (settled in S6b, D98/D100), generation via OpenRouter through Nova's `provider/chat` seam (D117: chat
+  completions, not the typed-Decisions API `decide`); a real model only ever in an operator-run
   eval, never in CI or a test. The boundaries (which content may reach which provider) go in the service doc
   before the first call. Open-ended on purpose.
 - Integrations (D14): `POST /api/ingest` with a per-service token and structured JSON (title, body,
@@ -241,9 +242,9 @@ canvases; plugins include dataview, Raindrop highlights, quickadd and daily note
 | Exposure | loopback + `tailscale serve`; no exception, no Funnel, no accounts |
 | Identity lock | `Tailscale-User-Login` on every route except `/healthz` (also exempt from Host and Origin) and `/api/ingest` (service bearer token, allowlisted Host; absent Origin accepted, mismatched refused) (D9, D49) |
 | Outbound calls | none for the server; named exceptions: the meaning index's operator-run backfill (`ink embed -apply` to OpenRouter's embeddings endpoint via Nova, D98/D100), the AI slice (OpenRouter) and the capture door poll (D45), each with its boundary in a service doc |
-| Secrets | none for the server; `OPENROUTER_KEY` (the meaning index backfill, D100) and per-service ingest tokens: names only in docs, values in `~/ink/.env` 0600 |
+| Secrets | `OPENROUTER_KEY` in the server env for ask your notes (D117) and by the meaning index backfill (D100), and per-service ingest tokens later: names only in docs, values in `~/ink/.env` 0600 |
 | Config surface | `INK_IMAGE`, `INK_UID`, `INK_GID`, `INK_PORT`, `INK_ADDR`, `INK_DATA_DIR`, `INK_UPDATE_DIR`, `INK_OWNER_LOGIN`, `INK_ALLOWED_HOSTS`, `INK_ALLOWED_ORIGINS`; later token names only (D49) |
-| Models/providers | Embeddings: OpenRouter via Nova's `embed` contract, `perplexity/pplx-embed-v1-0.6b` (S6b, D98/D100); AI slice: OpenRouter (nova decide) for answers; ask-your-notes first (D13) |
+| Models/providers | Embeddings: OpenRouter via Nova's `embed` contract, `perplexity/pplx-embed-v1-0.6b` (S6b, D98/D100); AI slice: OpenRouter via Nova's `provider/chat` and `provider/openrouter`, answer model `deepseek/deepseek-v4.1-flash-1214` (D117); ask-your-notes first (D13) |
 | Irreversible actions in UI | Deleting a note or a version, restore-from-version. Deletes are tombstones (restorable from version history); destructive UI confirms |
 | Limits | request body cap (1 MB notes, 8 MB attachments), batch cap on sync push, deadlines on every network call, cursor page size; container `mem_limit: 256m` and `memswap_limit: 384m` as starting caps, measured baseline recorded in `homelab/docs/ink.md` after deploy (house §2.17, D49). Exact request table lands with the data layer |
 | Mockups | interactive, in `mockups/` (PR #4), reviewed in Q&A rounds 4 and 5; layout/theme direction settled (D17), later features proposed in D22 to D41; the visible-control walker test is still to write (D31) |
@@ -319,7 +320,7 @@ Why the phases are in this order:
 | S6b | 6 | Search: FTS5 query + snippets, filters, quick switcher, command palette, device-side index (G1) backing the `[[` picker offline, and the meaning index through Nova's embed contract on OpenRouter | **done 2026-12-25** — the device index, Search screen, switcher, command palette, capture `/` command mode, phone handle and held `+`, Settings > Shortcuts, picker body matches and index refreshes (#45, D98, D99); the meaning index: `internal/meaning` (chunk, hash, cosine, fuzz), `internal/embedder` over Nova's `embed/openrouter` v0.5.0, migration `0003_embeddings`, `internal/embedjob`, `ink embed` (dry run by default), `GET /api/related`, Related by meaning on the Search screen (#46, D100). **Deployed `r265.45c07ff`** on the potato (schema 3); the operator-run backfill ran: 7,419 chunks over 1,185 notes in 62 calls, 3,239,400 tokens, $0.0130, second run a no-op (`kept: 7424, to embed: 0`) |
 | S7 | 6 | Graph: d3-force, full + local | **done 2026-12-26** — D107: `web/src/lib/graph` (build from the replica's link index, shared d3-force layout, orphans, 1-hop local graph, `[[Target]]` accept), `GraphScreen` (side panel, SVG canvas with d3-zoom, card, List view fallback, filter, suggestions from `/api/related` for the selected note), Vitest + Playwright across Chromium/WebKit/phone + axe, measured ~249 ms real-vault shape / ~468 ms at 2,100 nodes; **look reworked 2026-12-26** (D113, round 41) after she saw the real vault: screen-pixel dots and labels (zoom to read), clusters at the folder's top two levels (circles, colour only), orphans always drawn as tiny grey dots, cluster anchors on a ring, no fit-shrink; measured ~225 ms real-vault shape / ~419 ms at 2,100 nodes |
 | S3c | 6 | Attachments pass: the real vault's images imported under the size/type rules (G15) | **done 2026-12-25** — D101 (four image types + `audio/mp4`, mirrored vault paths, 64 MiB cap); `ink import -mode attachments` (dry run reads the live index read-only; apply stores bytes by hash and registers each path through the log as device `import`; rerun no-op); inline images and audio from the replica on demand in Reading and the live preview; the real pass on the box: **1,356 attachments** (1,319 png, 7 jpeg, 30 m4a), **1,732,553,542 bytes in 1,335 blobs** (21 duplicate files deduped), 4 unsupported left behind (.mov, .mp3, .py, .wav), 0 over the 64 MiB cap, 0 collisions; dangling attachment targets 1,267 → 79; deployed `r286.d24f368` |
-| S11 | 7 | AI: ask your notes (local embeddings, OpenRouter answers citing `[[notes]]`) — optional, open-ended | not started |
+| S11 | 7 | AI: ask your notes (local embeddings, OpenRouter answers citing `[[notes]]`) — optional, open-ended | **done 2026-12-28** — D117, D118: `internal/ask` top-8 meaning retrieval (≤ 5 notes) over the existing index, `internal/answerer` over Nova's `provider/chat` (`deepseek/deepseek-v4.1-flash-1214`), `POST /api/ask` + `GET /api/ask`, Search ask panel (`mockups/ask.html`, hidden when off), operator-run `make eval` with `eval/corpus` (real run: recall 10/10, cited 10/10, every citation resolves, $0.0062); boundary in `homelab/docs/ink.md` |
 | S12 | 7 | Ingest API: `POST /api/ingest` with per-service tokens; wire service docs (Sepia, pixelsort-go, Harbor, Glimmer, Outpost; order at scheduling; Harbor and Glimmer highlights land in `Literature/`, D29) | not started |
 | S12b | 7 | Capture door: its own Cloudflare Worker + queue, server poll, iOS Shortcut (D38, D40) | not started |
 | S13 | 7 | Desktop: a small sync agent mirroring a real folder, shared sync fixtures with the TS client (D36); a SwiftUI Mac app later | **mirror agent started 2026-12-26** — `internal/agent` + `cmd/inkagent` and the `mac/InkySync` menu bar app (D104): two-way notes mirror of `~/InkVault`, conflicts keep both; **desktop M1 shell parity landed 2026-12-26** (D108, D111): `mac/InkyLetters` Swift Package with the split-view sidebar (Recents/Folders/Tags), search, footer agent status and reading column; **M2 Today + capture landed 2026-12-27** (D112, D116): Today screen from daily notes, centered capture sheet (Today + Fleeting into Inbox, optional also-log), atomic temp-file + rename writes, kept drafts and `n`/`d` keys; shared TS fixtures, attachments mode, editing and native sync still to do |

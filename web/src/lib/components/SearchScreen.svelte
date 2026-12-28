@@ -2,9 +2,11 @@
   import { Folder, Search, Tag, X } from '@lucide/svelte';
 
   import { filterRelated, markParts, parseQuery } from '../app/search';
+  import { decorateCitations } from '../app/ask';
   import type { InkSession } from '../app/session.svelte';
   import { folderOf, titleOf } from '../app/paths';
-  import type { RelatedNote } from '../api/client';
+  import { ApiError, type RelatedNote } from '../api/client';
+  import { renderReading } from '../reading/render';
 
   let { session }: { session: InkSession } = $props();
 
@@ -60,6 +62,93 @@
       session.searchBox = '';
     }
   }
+
+  // Ask your notes (S11, D117): the card is shown only when the server has it wired and we are online;
+  // with no key, no index or offline, Search reads exactly as it did before. The answer renders through
+  // the reading renderer so validated [[links]] open notes; a Sources list names the cited notes under it.
+  let askReady = $state(false);
+  let question = $state('');
+  let asking = $state(false);
+  let answer = $state('');
+  let answerModel = $state('');
+  let sources = $state<string[]>([]);
+  let askError = $state('');
+  let answerHtml = $state('');
+
+  $effect(() => {
+    let live = true;
+    const check = () => {
+      void session.askAvailable().then((ok) => {
+        if (live) askReady = ok;
+      });
+    };
+    check();
+    // D118: the card follows connectivity — hidden offline, back when online, and an offline cold start
+    // is re-probed once the device comes online.
+    window.addEventListener('online', check);
+    window.addEventListener('offline', check);
+    return () => {
+      live = false;
+      window.removeEventListener('online', check);
+      window.removeEventListener('offline', check);
+    };
+  });
+
+  function titleFor(path: string): string {
+    return session.notes.find((n) => n.path === path)?.title ?? titleOf(path);
+  }
+
+  $effect(() => {
+    const raw = answer;
+    // Titles come from the note list, so re-render when it changes.
+    void session.notes;
+    if (raw === '') {
+      answerHtml = '';
+      return;
+    }
+    let live = true;
+    void renderReading(decorateCitations(raw, titleFor)).then((html) => {
+      if (live) answerHtml = html;
+    });
+    return () => {
+      live = false;
+    };
+  });
+
+  function openAnswerLink(event: MouseEvent): void {
+    const el = event.target as HTMLElement;
+    const note = el.closest<HTMLElement>('[data-note]');
+    if (!note) return;
+    event.preventDefault();
+    void session.openTarget(note.dataset.note ?? '', note.dataset.heading ?? undefined);
+  }
+
+  async function submitAsk(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const q = question.trim();
+    if (q === '' || asking) return;
+    asking = true;
+    askError = '';
+    answer = '';
+    answerModel = '';
+    sources = [];
+    try {
+      const res = await session.ask(q);
+      answer = res.answer;
+      sources = res.sources;
+      answerModel = res.model;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 503) {
+        askError = 'Ask is not ready yet — the meaning index is empty or ask is off.';
+      } else if (err instanceof ApiError && err.status === 504) {
+        askError = 'That answer took too long. Try a shorter question.';
+      } else {
+        askError = 'Could not get an answer. Check your connection and try again.';
+      }
+    } finally {
+      asking = false;
+    }
+  }
 </script>
 
 <section class="prefs search-screen" aria-label="Search" bind:this={box}>
@@ -88,6 +177,63 @@
       </button>
     {/if}
   </div>
+
+  {#if askReady}
+    <section class="ask" aria-label="Ask your notes">
+      <form class="askform" onsubmit={submitAsk}>
+        <div class="ask-head">
+          <h2 class="ask-title">Ask your notes</h2>
+          {#if answerModel !== ''}
+            <span class="ask-model">{answerModel}</span>
+          {/if}
+        </div>
+        <div class="ask-row">
+          <input
+            type="text"
+            aria-label="Ask your notes"
+            placeholder="Ask a question about your notes"
+            maxlength={1000}
+            autocomplete="off"
+            spellcheck="false"
+            bind:value={question}
+            disabled={asking}
+          />
+          <button class="btn sm accent" type="submit" disabled={asking || question.trim() === ''}>
+            {asking ? 'Asking…' : 'Ask'}
+          </button>
+        </div>
+      </form>
+      {#if asking}
+        <p class="ask-status" role="status">Reading your notes…</p>
+      {:else if askError !== ''}
+        <p class="ask-error" role="alert">{askError}</p>
+      {:else if answer !== ''}
+        <div class="ask-answer">
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+          <div
+            class="reading ask-prose"
+            role="article"
+            aria-label="Answer"
+            onclick={openAnswerLink}
+          >
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -- renderReading sanitises with DOMPurify (G13) -->
+            {@html answerHtml}
+          </div>
+          {#if sources.length > 0}
+            <div class="sources" aria-label="Sources">
+              <p class="sources-head">Sources</p>
+              {#each sources as path (path)}
+                <button class="source" type="button" onclick={() => void session.openTarget(path)}>
+                  <span class="source-title">{titleFor(path)}</span>
+                  <span class="source-path">{path}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </section>
+  {/if}
 
   {#if folders.length > 0}
     <div class="chips" role="group" aria-label="Folder filters">

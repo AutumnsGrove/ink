@@ -48,6 +48,8 @@ type Server struct {
 	data       *store.Store
 	eng        *sync.Engine
 	updateDir  string
+	asker      Asker
+	askTimeout time.Duration
 	now        func() time.Time
 }
 
@@ -60,6 +62,14 @@ func WithData(s *store.Store, eng *sync.Engine) Option {
 	return func(srv *Server) {
 		srv.data = s
 		srv.eng = eng
+	}
+}
+
+// WithAsk wires "ask your notes" (S11, D117). Without it POST /api/ask answers 503 unavailable and the
+// ask panel stays hidden; the real binary wires it only when OPENROUTER_KEY is set.
+func WithAsk(a Asker) Option {
+	return func(srv *Server) {
+		srv.asker = a
 	}
 }
 
@@ -124,6 +134,8 @@ func New(version string, log *slog.Logger, static fs.FS, cfg config.Config, opts
 		s.mux.HandleFunc("GET /api/versions/{path...}", s.handleVersions)
 		s.mux.HandleFunc("GET /api/search", s.handleSearch)
 		s.mux.HandleFunc("GET /api/related", s.handleRelated)
+		s.mux.HandleFunc("GET /api/ask", s.handleAskAvailable)
+		s.mux.HandleFunc("POST /api/ask", s.handleAsk)
 		s.mux.HandleFunc("GET /api/tags", s.handleTags)
 		s.mux.HandleFunc("GET /api/links/{path...}", s.handleLinks)
 		s.mux.HandleFunc("GET /api/graph", s.handleGraph)

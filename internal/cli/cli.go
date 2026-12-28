@@ -18,7 +18,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AutumnsGrove/ink/internal/answerer"
+	"github.com/AutumnsGrove/ink/internal/ask"
 	"github.com/AutumnsGrove/ink/internal/config"
+	"github.com/AutumnsGrove/ink/internal/embedder"
 	"github.com/AutumnsGrove/ink/internal/importer"
 	"github.com/AutumnsGrove/ink/internal/server"
 	"github.com/AutumnsGrove/ink/internal/store"
@@ -53,6 +56,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runImport(ctx, args[1:], stdout, stderr)
 	case "embed":
 		return runEmbed(ctx, args[1:], stdout, stderr)
+	case "eval":
+		return runEval(ctx, args[1:], stdout, stderr)
 	case "version", "--version", "-version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0
@@ -77,6 +82,7 @@ Usage:
   ink reindex [-data DIR]            rebuild the index and heads from the vault directory
   ink import -from DIR [-data DIR] [-apply]  dry-run a markdown folder import (add -apply to write)
   ink embed [-data DIR] [-env FILE] [-apply]  dry-run the meaning index (add -apply to embed note chunks)
+  ink eval [-corpus DIR] [-env FILE]  ask the fixture corpus through real models (make eval; costs a little)
   ink version                        print the build string
   ink help                           show this text
 `)
@@ -369,7 +375,13 @@ func runServe(ctx context.Context, args []string, stderr io.Writer) int {
 		}
 	}()
 
-	srv := server.New(version.Version, log, webui.Dist(), cfg, server.WithData(st, eng))
+	opts := []server.Option{server.WithData(st, eng)}
+	if cfg.OpenRouterKey != "" {
+		// Ask your notes (D117): the server gains two outbound calls (question embedding + chat answer)
+		// only when the key is configured; the boundary is written in homelab/docs/ink.md.
+		opts = append(opts, server.WithAsk(ask.NewService(st, embedder.New(cfg.OpenRouterKey, embedder.DefaultModel), answerer.New(cfg.OpenRouterKey, answerer.DefaultModel))))
+	}
+	srv := server.New(version.Version, log, webui.Dist(), cfg, opts...)
 	if err := srv.Run(ctx, cfg.Addr); err != nil {
 		fmt.Fprintf(stderr, "ink: serve: %v\n", err)
 		return 1

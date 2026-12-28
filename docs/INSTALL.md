@@ -20,9 +20,10 @@ values; the container receives only the runtime subset.
 | `INK_ALLOWED_HOSTS` | container | Comma-separated `Host` allowlist; include the tailnet host:port and the loopback probe host (`127.0.0.1:${INK_PORT}`) |
 | `INK_ALLOWED_ORIGINS` | container | Comma-separated origins allowed on state-changing requests and socket upgrades |
 | `INK_UPDATE_TAG` | watcher | Optional tag for the watcher to follow; default `latest` (only the host `.env` decides this; the app cannot) |
+| `OPENROUTER_KEY` | container / `ink embed` / `ink eval` | Optional. Enables ask your notes (S11, D117) and signs the meaning index backfill. Absent means ask is off (`POST /api/ask` answers 503 and the panel hides) and Related by meaning stays hidden until a backfill. The value lives only in `~/ink/.env` (0600) |
 
-Secrets (ingest tokens, and `OPENROUTER_KEY` if the AI slice lands) live in `.env` too, mode `0600`, names only
-in docs. The core app needs none. The nightly backup's R2 token and crypt passphrase live only in the deploy
+Secrets (ingest tokens, and `OPENROUTER_KEY` for ask your notes and the meaning index) live in `.env` too, mode
+`0600`, names only in docs. The core app needs none without the AI slice. The nightly backup's R2 token and crypt passphrase live only in the deploy
 user's `~/.config/rclone/rclone.conf` (mode `0600`) — never in the repo, the container or `.env` — and the
 passphrase's recovery copy is kept off the potato (see Backups below).
 
@@ -354,6 +355,24 @@ docker compose -f ~/ink/docker-compose.yml run --rm --entrypoint /ink \
   running `ink reindex` for everything else) leaves the vault, history and search untouched; the Related
   section simply hides until the next backfill.
 - **`ink reindex` does not touch embeddings** (they cannot be rebuilt for free).
+
+## Ask your notes (S11, D117)
+
+Search shows an **Ask your notes** card under the search bar when the server has a key. A question is
+embedded with the same model as the meaning index, the best 8 chunks from at most 5 notes are retrieved,
+and a chat answer (`deepseek/deepseek-v4.1-flash-1214`, through Nova's `provider/chat` over OpenRouter)
+cites them as `[[path]]` links with a Sources list under the answer. The boundary — what leaves the box,
+what never does, the key, costs and how to turn it off — is in `homelab/docs/ink.md`.
+
+- **Turning it on:** `OPENROUTER_KEY=` in `~/ink/.env` (mode 0600), then recreate the container
+  (`docker compose up -d` or the watcher update). Compose passes it into the server env; with it missing
+  or empty, `GET /api/ask` reports `available: false` and the card is hidden.
+- **Freshness:** retrieval uses only notes embedded from their current head hash, so run `ink embed -apply`
+  after big edits (same as Related by meaning).
+- **The eval:** `make eval` (operator-run, never in `make check` or CI) runs `ink eval` on the synthetic
+  fixture corpus in `eval/corpus` against the real models and reports retrieval recall, citation validity
+  and citation hit rate against the D117 thresholds (recall ≥ 90%, every citation resolves, ≥ 80% of
+  questions cite an expected note). It needs `OPENROUTER_KEY` (`-env` file or the environment).
 
 ## Meridian and the homelab
 

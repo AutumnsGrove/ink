@@ -25,6 +25,9 @@ services:
       INK_OWNER_LOGIN: ${INK_OWNER_LOGIN:?INK_OWNER_LOGIN is not set; see docs/INSTALL.md}
       INK_ALLOWED_HOSTS: ${INK_ALLOWED_HOSTS:?INK_ALLOWED_HOSTS is not set; see docs/INSTALL.md}
       INK_ALLOWED_ORIGINS: ${INK_ALLOWED_ORIGINS:?INK_ALLOWED_ORIGINS is not set; see docs/INSTALL.md}
+      # Optional: ask your notes (S11, D117). Empty or absent leaves ask off (POST /api/ask answers 503 and
+      # the panel hides); the boundary is in homelab/docs/ink.md. Never printed or logged.
+      OPENROUTER_KEY: ${OPENROUTER_KEY:-}
     ports:
       # 8902: 8901 is Glimmer's bearer-only bridge listener on the potato (D53).
       - "127.0.0.1:${INK_PORT:-8902}:8080"

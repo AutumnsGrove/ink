@@ -843,16 +843,37 @@ land in. "Done when" is the gate — a slice is not done because the code exists
 
 ### S11 — AI: ask your notes (optional, open-ended)
 
-- **Lands**: `POST /api/ask` retrieve top-k → OpenRouter (nova `decide`, model approved by her at the time)
-  → answer with `[[note]]` citations; an ask panel in the UI; boundary and provider written in the service
-  doc; an operator-run `make eval` against a fixture corpus. The embeddings this slice retrieves over are
-  already built (S6b, D100: chunk ≈ 500 tokens with overlap, vectors in SQLite, brute-force cosine in Go,
-  `ink embed` backfill, `GET /api/related`) — via OpenRouter through Nova's `embed` contract, model
-  `perplexity/pplx-embed-v1-0.6b`, not the Ollama line this plan first assumed.
+- **Lands**: `POST /api/ask` retrieves the top 8 meaning chunks (≤ 5 notes) → OpenRouter (Nova's
+  `provider/chat` over `provider/openrouter`, model `deepseek/deepseek-v4.1-flash-1214`, D117) → an
+  answer with `[[path]]` citations to retrieved notes only; an ask panel in the Search screen with a
+  Sources list; boundary and provider written in the service doc; an operator-run `make eval` against a
+  synthetic fixture corpus. The embeddings this slice retrieves over are already built (S6b, D100:
+  chunk ≈ 500 tokens with overlap, vectors in SQLite, brute-force cosine in Go, `ink embed` backfill,
+  `GET /api/related`) — via OpenRouter through Nova's `embed` contract, model
+  `perplexity/pplx-embed-v1-0.6b`, not the Ollama line this plan first assumed. The question is embedded
+  once per ask with that same model; passages are rebuilt from note content by chunk index (the index
+  stores no text); retrieval reads only notes embedded from their current head hash.
 - **Done when**: fake-world tests for retrieval/citations; boundary documented in `homelab/docs/ink.md`;
   no model in tests or CI; one real eval run recorded.
-- **Gates**: she approves provider/model/feature scope at scheduling; the boundary is written before the
-  first outbound call. The embedding index may ship before "ask your notes" if link suggestions, related
+- **Settled at scheduling (2026-12-28, qa round 44, D117)**: server-side with `OPENROUTER_KEY` in the
+  server env (`503` and a hidden panel when absent); meaning-only retrieval, top 8 chunks from at most 5
+  notes; citations `[[path]]` validated against the retrieved set (others stripped to plain text); a
+  Sources list under the answer; mockup approved before the panel; eval pass = recall@8 ≥ 90%, every
+  citation resolves, ≥ 80% of questions cite an expected note, one real run recorded with cost. `decide`
+  is superseded: it is the typed-Decisions API and cannot return prose with citations. The ask panel's
+  mockup `mockups/ask.html` was approved (D118): a card under the search bar, answer + Sources list,
+  hidden when ask is off.
+- **Landed 2026-12-28**: `internal/ask` (Rank, Passages, BuildPrompt, ValidateCitations, Service — top 8
+  chunks from ≤ 5 notes, meaning-only retrieval over current-head vectors, chunk text rebuilt from note
+  content by chunk index), `store.AskChunks`, `internal/answerer` over Nova `provider/chat` +
+  `provider/openrouter` (`deepseek/deepseek-v4.1-flash-1214`, 800-token answer cap, key scrubbed),
+  `POST /api/ask` + `GET /api/ask` availability, optional `OPENROUTER_KEY` in config and compose, the
+  Search ask panel (D118), `eval/corpus` (15 synthetic notes, 10 questions), `internal/eval`, `ink eval`
+  and `make eval`. The boundary was written in `homelab/docs/ink.md` before the first outbound call
+  (d51e404). **One real eval run, 2026-12-28: PASS** — recall 10/10 (100%), cited 10/10 (100%), every
+  citation resolves, 5,523 answer tokens ($0.0062) + 15 index chunks in 1 call (721 tokens, $0.0000).
+- **Gates**: provider/model/scope settled 2026-12-28 (D117); the boundary is written before the first
+  outbound call. The embedding index may ship before "ask your notes" if link suggestions, related
   notes or slip-box triage want it (D23); it needs her approval of the model and a `STACK.md` row first.
 
 ### S12 — Ingest API

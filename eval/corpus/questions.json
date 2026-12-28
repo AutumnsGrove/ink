@@ -1,0 +1,12 @@
+[
+  { "question": "How do I feed my sourdough starter?", "expected": ["Notes/baking-sourdough.md"] },
+  { "question": "When and where should I plant tomatoes?", "expected": ["Notes/garden/2026-planting.md"] },
+  { "question": "What are my rules for budgeting with envelopes?", "expected": ["Notes/money/budget-rules.md"] },
+  { "question": "How do I restore a backup after a failure?", "expected": ["Notes/homelab-backups.md"] },
+  { "question": "What helps me fall asleep in the evening?", "expected": ["Notes/sleep-and-light.md"] },
+  { "question": "Which tea should be brewed below boiling?", "expected": ["Notes/tea-rituals.md"] },
+  { "question": "How do I mend a hole in a sock?", "expected": ["Notes/sewing-patches.md"] },
+  { "question": "Where do I walk on cold mornings?", "expected": ["Notes/walks/winter-route.md"] },
+  { "question": "What did I write about staying calm?", "expected": ["Journal/2026/2026-12-23.md", "Notes/small-tools.md"] },
+  { "question": "How do I make lentil soup?", "expected": ["Notes/soup-recipes.md", "Journal/2026/2026-12-25.md"] }
+]

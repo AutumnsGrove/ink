@@ -2321,3 +2321,61 @@ Settled 2026-12-27 while building the M2 slice designed in D112; the calls D112 
   (0600 → 0644), fsync, rename, fsync folder; create refuses an existing path; append uses the D56
   separator rule. The pure rules (Daily, Capture, VaultWriter) live in `InkyLettersCore` and are tested
   against the web and `vault.ComputeToday` cases.
+
+## D117 — S11 ask your notes: the server answers through Nova's chat seam, top-8 meaning retrieval
+
+Settled 2026-12-28 from the S11 plan review and her answers (qa round 44). S11 is `feat/ask-your-notes`.
+
+- **The answer call lives in the server**, `POST /api/ask`, and the ask panel sits in the Search screen
+  (web + phone). `OPENROUTER_KEY` enters the server's environment for this; it is the same key
+  `ink embed -apply` uses, checked for presence only and never printed, logged or returned. With no key
+  the ask endpoint answers `503` and the panel is hidden, so the deploy is safe before the key is set.
+- **The chat seam is Nova's `provider/chat` over `provider/openrouter`**, v0.5.0 (already pinned), not
+  `decide`: `decide` is the typed-Decisions API (a choice, probability or score), which cannot return
+  prose with citations, so the "nova `decide`" line in D13, PLAN, BUILD and STACK is superseded here.
+  The answer model is **`deepseek/deepseek-v4.1-flash-1214`** (her pick, Sepia's dated pin), a model id
+  with no `-latest`/`~` alias; changing it is a decision here. Usage and cost are returned and counted
+  like the embed run's.
+- **Retrieval is meaning-only, top 8 chunks from at most 5 notes.** The question is embedded once per
+  ask with `perplexity/pplx-embed-v1-0.6b` (D100), then the best chunk cosines are taken across live
+  notes whose chunks were embedded from their current head hash — the same rule as Related, so a stale
+  vector is never retrieved. Chunk text is not in the index; passages are rebuilt from note content
+  with `meaning.Chunk` by chunk index (deterministic, no migration). `ink embed -apply` is run before
+  eval and deploy so notes edited since 2026-12-25 are indexed.
+- **The boundary is rewritten in `homelab/docs/ink.md` before the first outbound call.** Two calls now
+  leave the box from the server: the question text to OpenRouter's embeddings endpoint, then the
+  question plus the retrieved chunk excerpts and their vault paths (paths must travel so the answer can
+  cite them) to OpenRouter's chat-completions endpoint. Everything D100 says never leaves still does not
+  (attachments, other notes, `_ink/settings.md`, the outbox, device names, backups). Questions,
+  answers and passages are never logged or cached; errors are scrubbed of the key and of note text.
+- **Caps and errors:** question ≤ 1,000 characters, request body ≤ 8 KiB, answer ≤ 800 tokens, request
+  timeout 30 s, error body ≤ 1 KiB and content-free; `400` on a bad/empty question, `413` oversize,
+  `503` when ask is unconfigured or the index is empty. Identity, Host and Origin guards apply as every
+  other route does.
+- **Citations are `[[path]]`** to a retrieved note only: the prompt names each passage by its vault
+  path, and the answer's citations are validated against the retrieved set — a citation to anything
+  else is stripped to plain text, never rendered as a link. The answer renders through the existing
+  markdown renderer so links open the note, with a **Sources** list of the cited notes under it.
+- **The UI gets a mockup first** (BUILD §7): `mockups/ask.html` (Search screen with the ask box and
+  answer panel, desktop + phone frames) is shown before the Svelte work.
+- **The eval is operator-run**: `make eval` (never in `make check`/CI) builds a synthetic fixture
+  corpus of ~15 notes and ~10 questions with expected paths, runs the real embed and answer models, and
+  reports recall@8, citation validity and citation hit rate. Pass: recall@8 ≥ 90%, every citation
+  resolves, ≥ 80% of questions cite an expected note. One real run is recorded, with its cost.
+
+## D118 — The ask panel: a card under the search bar, hidden when off
+
+Settled 2026-12-28 from the ask mockup (qa round 45). `mockups/ask.html` records the approved frames.
+
+- **Layout:** the ask card is the first thing under the Search screen's word-search bar and above the
+  folder/tag chips and results. "Ask your notes" eyebrow, a single serif input ("Ask a question about
+  your notes") with an accent **Ask** button; while waiting it says "Asking…" and "Reading your
+  notes…".
+- **The answer:** markdown rendered through the existing reading renderer (sanitised, G13), with
+  validated `[[path]]` citations shown as their note titles and opening the note on click; the answer
+  model's id sits small at the right of the card header once an answer is back. A **Sources** list of
+  the cited notes (title plus path) sits under the answer, each row opening that note. Errors are one
+  plain line (timeout, not ready, connection) — never a stack or a code.
+- **Off means hidden:** offline, with no `OPENROUTER_KEY`, or an empty index the card is not rendered
+  at all; no disabled placeholder. The client asks `GET /api/ask` (`{"available": bool}`) on the Search
+  screen and shows the card only when it is true; a `503` on submit shows the one-line not-ready text.

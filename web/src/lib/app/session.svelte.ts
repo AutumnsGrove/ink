@@ -4,8 +4,10 @@
  * renders. Svelte 5 runes; the DOM-free halves (API client, replica, sync core, renderers) live outside.
  */
 import {
+  ApiError,
   createApi,
   listAllNotes,
+  type AskResult,
   type InkApi,
   type LinkInfo,
   type NoteSummary,
@@ -1523,6 +1525,24 @@ export class InkSession {
     } catch {
       return [];
     }
+  }
+
+  /** Whether ask your notes is wired on the server and we are online (S11, D117). Hidden when off. */
+  async askAvailable(): Promise<boolean> {
+    if (!this.api) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    try {
+      const res = await this.api.askAvailable();
+      return res.available;
+    } catch {
+      return false;
+    }
+  }
+
+  /** One question to POST /api/ask; throws ApiError so the panel can name the failure (S11, D117). */
+  async ask(question: string): Promise<AskResult> {
+    if (!this.api) throw new ApiError('offline', 0, 'Not connected to your server');
+    return this.api.ask(question);
   }
 
   /** The Graph screen's graph, built on this device from the replica so it works offline (S7, D107). */

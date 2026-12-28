@@ -59,6 +59,13 @@ export interface SearchQuery {
   limit?: number;
 }
 
+/** One answer from ask your notes (POST /api/ask, S11, D117): citations already validated by the server. */
+export interface AskResult {
+  answer: string;
+  sources: string[];
+  model: string;
+}
+
 /** One note the meaning index puts close to another (GET /api/related, S6b, D100). */
 export interface RelatedNote {
   path: string;
@@ -137,6 +144,8 @@ export interface InkApi {
   links(path: string): Promise<LinkInfo>;
   search(q: SearchQuery): Promise<{ results: SearchResult[] }>;
   related(path: string, limit?: number): Promise<{ related: RelatedNote[] }>;
+  askAvailable(): Promise<{ available: boolean }>;
+  ask(question: string): Promise<AskResult>;
   linkIndex(): Promise<{ notes: LinkIndexNote[] }>;
   versions(path: string): Promise<{ versions: VersionRow[] }>;
   contentsBatch(hashes: string[]): Promise<BatchContentsResponse>;
@@ -272,6 +281,8 @@ export function createApi(fetchFn: FetchFn = fetch, onBuild?: (build: string) =>
       if (limit) params.set('limit', String(limit));
       return call<{ related: RelatedNote[] }>('GET', `/api/related?${params.toString()}`);
     },
+    askAvailable: () => call<{ available: boolean }>('GET', '/api/ask'),
+    ask: (question: string) => call<AskResult>('POST', '/api/ask', { question }),
     linkIndex: () => call<{ notes: LinkIndexNote[] }>('GET', '/api/index/links'),
     versions: (path: string) =>
       call<{ versions: VersionRow[] }>('GET', `/api/versions/${noteHref(path)}`),
