@@ -926,3 +926,24 @@ Note: D113 said the real vault's folders become 7 clusters; the count is 8 (the 
 stands, only the number was off — corrected in D115.
 
 → D113 (confirmed on the real vault).
+
+## Round 44 — 2026-12-28 — the S11 gate (ask your notes)
+
+Presented the S11 plan review (the tree vs. the spec): `decide` is the typed-decisions API (a
+choice/probability, not prose with citations) while nova v0.5.0's chat seam is `provider/chat` over
+`provider/openrouter`; the server has no outbound calls and no secrets today, and `OPENROUTER_KEY` is
+only read by `ink embed -apply`; the index stores vectors but not chunk text; notes edited since the
+last embed are invisible to retrieval; no caps, citation rule or eval existed yet. Asked via qna:
+
+- **Where the answer runs:** "Server + app panel" — `POST /api/ask`; the key enters the container env
+  and the boundary is rewritten in the service doc first; the panel works on web and phone.
+- **Answer model:** "Sepia's pin: `deepseek/deepseek-v4.1-flash-1214`" — through OpenRouter, dated and
+  pinned, the same key and model Sepia already uses.
+- **Retrieval shape:** "Meaning only, top 8 chunks (≤ 5 notes)" — the question embedded with
+  `perplexity/pplx-embed-v1-0.6b`, the best 8 chunk matches from at most 5 notes as context.
+- **Citations and the panel:** "Search panel, inline `[[links]]` + sources list".
+- **The eval:** "Retrieval + citation metrics, no judge" — synthetic fixture corpus (~15 notes, ~10
+  questions): recall@8 ≥ 90%, every citation resolves, ≥ 80% cite an expected note; one real run
+  recorded.
+
+→ D117.
