@@ -2299,3 +2299,24 @@ folders, the graph draws **8** clusters: `Journal/2024` (345), `Journal/2025` (3
 (266), `Journal/2026` (138), `Journal/2025 Auto` (85), `Journal/Trans` (31), `Journal` (2) and `Inbox` (2)
 — 1,200 notes. The rule itself (D113) stands; only the "7" was wrong. Counted from `~/ink/data/vault` on
 the potato and from her screenshot of the live Graph screen (qa round 43).
+
+## D116 — Building M2: Today from a daily note, kept capture drafts, keys
+
+Settled 2026-12-27 while building the M2 slice designed in D112; the calls D112 left open:
+
+- **Opening a daily note shows the Today screen.** Any `Journal/YYYY/YYYY-MM-DD.md` picked from Recents,
+  Folders, search, Tags, `d`, the calendar, or after saving a Today capture renders the Today screen
+  instead of the plain reader, as the web DailyScreen does. `d` opens today's logical day; the pager
+  stops at today; the file is created only on the first write.
+- **Closing capture keeps the words (D95 parity), per device.** Closing the sheet (×, scrim, Escape)
+  keeps the typed words and destination in `UserDefaults` (`ink.desktop.captureDraft`), restored on
+  reopen and launch; Discard clears them and Save clears after success. The last destination is
+  remembered (`ink.desktop.captureDestination`), Today preselected for `Add to today` and first run. The
+  sheet lists Fleeting then Today, matching the web pill order with New note left for M3.
+- **Keys:** `n` opens capture (remembered destination), `d` opens Today, `⌘↩` saves, Escape closes
+  keeping the draft; bare keys are ignored while a text field has focus. The `+` sits at the trailing
+  edge of the sidebar footer.
+- **Writes mirror the server's atomic write (invariant 4):** temp file `.ink-tmp-<hex>` beside the note
+  (0600 → 0644), fsync, rename, fsync folder; create refuses an existing path; append uses the D56
+  separator rule. The pure rules (Daily, Capture, VaultWriter) live in `InkyLettersCore` and are tested
+  against the web and `vault.ComputeToday` cases.
