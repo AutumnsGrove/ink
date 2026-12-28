@@ -56,8 +56,9 @@ import {
 } from './wiki';
 import { addTag, FLEETING_TAG, isFleeting, noteTags, removeTag } from './tags';
 import { DraftStore } from './draft';
+import { attachmentPath, imageMediaType, MAX_ATTACHMENT_BYTES } from './attachmentName';
 import { Trail, type Place } from '../gesture/trail';
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { SvelteDate, SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { hashContent } from '../store/hash';
 import { IdbReplica, newDeviceId } from '../store/replica';
 import {
@@ -1516,6 +1517,39 @@ export class InkSession {
    * The notes closest in meaning to the note at path, from the server's meaning index (D100). Empty with
    * no connection, no API or no index built yet: the Search screen's Related section stays hidden.
    */
+  /**
+   * Saves a picked image as an attachment (D119): its bytes and index row in the replica and a
+   * `blob.put` op in the outbox, so it works offline and syncs by hash. Returns the vault path and bare
+   * name to embed as `![[name]]`.
+   */
+  async saveAttachment(
+    file: File,
+  ): Promise<{ ok: true; path: string; name: string } | { ok: false; error: string }> {
+    if (!this.client) return { ok: false, error: 'Photos cannot be saved yet.' };
+    const mediaType = imageMediaType(file.name, file.type);
+    if (!mediaType) {
+      return { ok: false, error: 'That is not an image Inky stores (PNG, JPEG, GIF or WebP).' };
+    }
+    if (file.size === 0) return { ok: false, error: 'That image is empty.' };
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      return { ok: false, error: 'That image is over the 64 MiB cap.' };
+    }
+    try {
+      const existing = await this.client.allAttachments();
+      const { path, name } = attachmentPath(
+        file.name,
+        mediaType,
+        existing.map((a) => a.path),
+        new SvelteDate(),
+      );
+      await this.client.saveAttachment(path, file, mediaType);
+      this.pushSoon();
+      return { ok: true, path, name };
+    } catch {
+      return { ok: false, error: 'That photo could not be saved.' };
+    }
+  }
+
   async relatedFor(path: string, limit = 3): Promise<RelatedNote[]> {
     if (!this.api || path === '') return [];
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];

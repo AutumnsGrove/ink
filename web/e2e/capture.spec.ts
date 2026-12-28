@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
+
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import {
   afterPush,
@@ -215,5 +217,109 @@ test.describe('a slow save', () => {
       release();
       await deleteNotes(page, request, [`Inbox/${text}.md`]);
     }
+  });
+});
+
+// A 1x1 transparent PNG for the photo-attach tests (D119).
+const TINY_PNG = Buffer.from(
+  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fec0a1c6eb0000000049454e44ae426082',
+  'hex',
+);
+
+/** The attachment path the app picks for a photo picked right now (D119). */
+function attachmentPathNow(name: string): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `attachments/${now.getFullYear()}/${month}/${name}`;
+}
+
+/** Tombstones a picked attachment through the sync API (deleteNotes only reads notes). */
+async function deleteAttachment(
+  request: APIRequestContext,
+  page: import('@playwright/test').Page,
+  path: string,
+  bytes: Buffer,
+): Promise<void> {
+  const origin = new URL(page.url()).origin;
+  const res = await request.post('/api/sync/push', {
+    headers: { Origin: origin },
+    data: {
+      device: {
+        id: `e2e-att-cleanup-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        name: 'e2e attachment cleanup',
+      },
+      ops: [
+        {
+          mutation_id: 1,
+          kind: 'note.delete',
+          path,
+          base_hash: createHash('sha256').update(bytes).digest('hex'),
+        },
+      ],
+    },
+  });
+  if (!res.ok()) throw new Error(`attachment cleanup failed: ${res.status()} ${await res.text()}`);
+}
+
+test.describe('capture sheet editor parity (S11b, D119)', () => {
+  test('picks a note with [[, formats it, and attaches a photo on Save', async ({
+    page,
+    request,
+  }) => {
+    const title = syntheticTitle('Parity capture');
+    const imageName = `parity-${Math.random().toString(36).slice(2, 8)}.png`;
+    const imagePath = attachmentPathNow(imageName);
+    await openApp(page);
+    const sheet = await openCapture(page);
+    await sheet.getByRole('button', { name: 'New note', exact: true }).click();
+    await sheet.getByRole('button', { name: /^Folder:/ }).click();
+    await sheet.getByRole('option', { name: 'Notes', exact: true }).click();
+    await sheet.getByRole('textbox', { name: 'Title' }).fill(title);
+    const box = sheet.getByRole('textbox', { name: 'What do you want to capture?' });
+    await box.click();
+    await page.keyboard.type('see [[Slow');
+    const picker = sheet.getByRole('listbox');
+    await expect(picker).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveValue('see [[Slow software]]');
+
+    // The format row works on the textarea selection.
+    await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 3));
+    await sheet.getByRole('button', { name: 'Bold' }).click();
+    await expect(box).toHaveValue('**see** [[Slow software]]');
+
+    // A picked image waits as a chip; Save writes the bytes and appends the embed.
+    await sheet
+      .locator('input.photo-input')
+      .setInputFiles({ name: imageName, mimeType: 'image/png', buffer: TINY_PNG });
+    await expect(sheet.getByText(imageName)).toBeVisible();
+    await afterPush(page, () => sheet.getByRole('button', { name: 'Save' }).click());
+    await expect(sheet).toBeHidden();
+    const created = await noteContent(request, `Notes/${title}.md`);
+    expect(created).toContain('**see** [[Slow software]]');
+    expect(created).toContain(`![[${imageName}]]`);
+    await deleteNotes(page, request, [`Notes/${title}.md`]);
+    await deleteAttachment(request, page, imagePath, TINY_PNG);
+  });
+
+  test('attaches a photo from the note editor FormatBar and renders it inline', async ({
+    page,
+    request,
+  }) => {
+    const title = syntheticTitle('Editor photo');
+    const imageName = `editor-${Math.random().toString(36).slice(2, 8)}.png`;
+    const imagePath = attachmentPathNow(imageName);
+    await openApp(page);
+    await captureNote(page, { title, text: 'A note before the photo.', folder: 'Notes' });
+    await openNote(page, title);
+    await page
+      .locator('input.photo-input')
+      .setInputFiles({ name: imageName, mimeType: 'image/png', buffer: TINY_PNG });
+    await afterPush(page, () => waitSaved(page));
+    await expect
+      .poll(async () => noteContent(request, `Notes/${title}.md`))
+      .toContain(`![[${imageName}]]`);
+    await deleteNotes(page, request, [`Notes/${title}.md`]);
+    await deleteAttachment(request, page, imagePath, TINY_PNG);
   });
 });

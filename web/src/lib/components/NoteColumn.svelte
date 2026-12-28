@@ -118,6 +118,18 @@
     await session.deleteNote();
   }
 
+  /** Saves picked photos as attachments (D119) and inserts each embed at the caret. */
+  async function addPhotos(files: FileList): Promise<void> {
+    for (const file of Array.from(files)) {
+      const res = await session.saveAttachment(file);
+      if (!res.ok) {
+        session.toast = { message: res.error };
+        return;
+      }
+      editor?.insertEmbed(res.name);
+    }
+  }
+
   async function sendToSlipBox(): Promise<void> {
     const path = session.currentPath;
     if (!path) return;
@@ -265,7 +277,7 @@
 {/if}
 
 {#if session.currentPath && !session.reading}
-  <FormatBar onCommand={(name) => editor?.run(name)} />
+  <FormatBar onCommand={(name) => editor?.run(name)} onPhoto={(files) => void addPhotos(files)} />
 {/if}
 
 <footer class="foot" aria-label="Links">

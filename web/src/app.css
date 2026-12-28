@@ -1106,6 +1106,22 @@ pre.mermaid {
   background: var(--hover);
   color: var(--ink);
 }
+.format-bar .photo-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.format-bar .photo-input {
+  display: none;
+}
+.link-picker.inline {
+  position: static;
+  width: 100%;
+  max-height: 240px;
+}
 
 /* Settings */
 .prefs {
@@ -2684,6 +2700,48 @@ mark {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Capture sheet photo chips (D119): picked images wait here until Save. */
+.photo-strip {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.photo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--sunk);
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  padding: 5px 8px 5px 5px;
+  font-size: 12.5px;
+}
+.photo-chip .thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex: none;
+}
+.photo-chip .pname {
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+}
+.photo-chip .remove {
+  color: var(--ink-faint);
+  font-size: 15px;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 6px;
+}
+.photo-chip .remove:hover {
+  background: var(--hover);
+  color: var(--ink);
 }
 
 /* The capture sheet's `/` command mode (D98). */
