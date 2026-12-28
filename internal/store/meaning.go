@@ -298,3 +298,43 @@ func (s *Store) Related(ctx context.Context, path string, limit int) ([]RelatedN
 	}
 	return out, nil
 }
+
+// AskChunk is one stored chunk vector of a live note, offered to "ask your notes" (D117). Only rows whose
+// head hash is the note's current head hash are returned, so a stale vector is never retrieved.
+type AskChunk struct {
+	Path   string
+	Chunk  int
+	Vector []float32
+}
+
+// AskChunks returns every chunk vector of every live note whose chunks were embedded from that note's
+// current head hash with model: the candidate set `POST /api/ask` ranks the embedded question against.
+// An index with no rows, or one behind the vault, gives what is current and nothing stale.
+func (s *Store) AskChunks(ctx context.Context, model string) ([]AskChunk, error) {
+	rows, err := s.readers.QueryContext(ctx, `
+		SELECT e.path, e.chunk, e.vector
+		FROM embeddings e JOIN files f ON f.path = e.path
+		WHERE e.model = ? AND f.deleted = 0 AND f.kind = 'note' AND f.head_hash = e.head_hash
+		ORDER BY e.path, e.chunk`, model)
+	if err != nil {
+		return nil, fmt.Errorf("store: ask chunks: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []AskChunk{}
+	for rows.Next() {
+		var (
+			c    AskChunk
+			blob []byte
+		)
+		if err := rows.Scan(&c.Path, &c.Chunk, &blob); err != nil {
+			return nil, fmt.Errorf("store: ask chunks: %w", err)
+		}
+		v := meaning.Decode(blob)
+		if len(v) == 0 {
+			continue
+		}
+		c.Vector = v
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}

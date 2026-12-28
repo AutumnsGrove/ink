@@ -237,3 +237,61 @@ func TestDeletePathEmbeddings_DropsOnlyThatPath(t *testing.T) {
 		t.Errorf("deleting an unknown path: %v", err)
 	}
 }
+
+func TestAskChunks_ReturnsOnlyCurrentLiveNoteVectorsForTheModel(t *testing.T) {
+	s := newTestStore(t)
+	eng, _ := newTestEngine(s)
+	ctx := context.Background()
+	hA := noteWithContent(t, s, eng, 1, "Notes/a.md", "alpha")
+	hB := noteWithContent(t, s, eng, 2, "Notes/b.md", "beta")
+	hC := noteWithContent(t, s, eng, 3, "Notes/gone.md", "gone")
+	rows := []EmbeddingRow{
+		{Path: "Notes/a.md", Chunk: 0, ChunkHash: "a0", HeadHash: hA, Model: "m", Dims: 2, Vector: []float32{1, 0}},
+		{Path: "Notes/a.md", Chunk: 1, ChunkHash: "a1", HeadHash: hA, Model: "m", Dims: 2, Vector: []float32{0, 1}},
+		{Path: "Notes/b.md", Chunk: 0, ChunkHash: "b0", HeadHash: hB, Model: "m", Dims: 2, Vector: []float32{0.5, 0.5}},
+		{Path: "Notes/b.md", Chunk: 1, ChunkHash: "b1", HeadHash: hB, Model: "other", Dims: 2, Vector: []float32{0.5, 0.5}},
+		{Path: "Notes/gone.md", Chunk: 0, ChunkHash: "c0", HeadHash: hC, Model: "m", Dims: 2, Vector: []float32{0.7, 0.7}},
+	}
+	if err := s.ReplaceNoteEmbeddings(ctx, rows); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if r := pushOne(t, eng, "test-device", 4, sync.Op{Kind: sync.KindDelete, Path: "Notes/gone.md", BaseHash: hC}); r.Result != sync.ResultOK {
+		t.Fatalf("delete gone: %s %s", r.Result, r.Reason)
+	}
+	got, err := s.AskChunks(ctx, "m")
+	if err != nil {
+		t.Fatalf("AskChunks: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("AskChunks returned %d chunks, want 3 (a0, a1, b0): %+v", len(got), got)
+	}
+	if got[0].Path != "Notes/a.md" || got[0].Chunk != 0 || got[0].Vector[0] != 1 || got[2].Path != "Notes/b.md" {
+		t.Errorf("AskChunks = %+v, want a's two chunks then b's one", got)
+	}
+	// A note rewritten since it was embedded drops out: its vector is stale.
+	if r := pushOne(t, eng, "test-device", 5, sync.Op{Kind: sync.KindUpdate, Path: "Notes/a.md", BaseHash: hA, Content: "alpha rewritten"}); r.Result != sync.ResultOK {
+		t.Fatalf("rewrite a: %s %s", r.Result, r.Reason)
+	}
+	got, err = s.AskChunks(ctx, "m")
+	if err != nil {
+		t.Fatalf("AskChunks after edit: %v", err)
+	}
+	if len(got) != 1 || got[0].Path != "Notes/b.md" {
+		t.Errorf("AskChunks after edit = %+v, want only b's current chunk", got)
+	}
+	// A deleted note's vectors are not retrieved either.
+	if r := pushOne(t, eng, "test-device", 6, sync.Op{Kind: sync.KindDelete, Path: "Notes/b.md", BaseHash: hB}); r.Result != sync.ResultOK {
+		t.Fatalf("delete b: %s", r.Result)
+	}
+	got, err = s.AskChunks(ctx, "m")
+	if err != nil {
+		t.Fatalf("AskChunks after delete: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("AskChunks after delete = %+v, want none", got)
+	}
+	// An empty index is not an error, just nothing.
+	if got, err := s.AskChunks(ctx, "no-such-model"); err != nil || len(got) != 0 {
+		t.Errorf("AskChunks for an absent model = %+v, %v; want empty", got, err)
+	}
+}
