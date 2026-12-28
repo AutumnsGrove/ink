@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -329,5 +331,29 @@ func TestAsk_ServiceEndToEndWithFakesValidatesCitations(t *testing.T) {
 	}
 	if !strings.Contains(ans.System, "Calm comes from small habits") {
 		t.Errorf("the retrieved excerpt did not reach the prompt: %q", ans.System)
+	}
+}
+
+func TestAsk_FailureLogsOnlyTheStageClass(t *testing.T) {
+	var logged bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+	s, err := store.Open(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	eng := sync.New(s)
+	f := &fakeAsker{err: fmt.Errorf("%w: provider secret detail private-question", ask.ErrAnswer)}
+	srv := New("r99.abc1234", log, testStatic(), testConfig(), WithData(s, eng), WithAsk(f))
+	rec := requestBody(t, srv.Handler(), http.MethodPost, "/api/ask", askJSON(t, "private-question"), writeHeaders(nil))
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+	text := logged.String()
+	if !strings.Contains(text, `reason=answer`) {
+		t.Errorf("log = %q, want reason=answer", text)
+	}
+	if strings.Contains(text, "private-question") || strings.Contains(text, "secret provider detail") {
+		t.Errorf("log leaked content: %q", text)
 	}
 }
