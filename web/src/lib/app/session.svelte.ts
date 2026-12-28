@@ -334,6 +334,9 @@ export class InkSession {
 
   // --- capture, daily notes and the slip box (D42, D74, D75) -------------------------------------------
   captureOpen = $state(false);
+  /** Incremented on every open of the capture sheet: a save that started on an earlier opening must not
+   * clear the draft or close a sheet that was reopened while it was in flight (D119). */
+  captureGeneration = 0;
   /** True while the capture sheet holds typed words (its inputs are local to the sheet). */
   captureDraftDirty = $state(false);
   /** True while the note's rename or a property edit/new row holds typed words. */
@@ -1941,6 +1944,7 @@ export class InkSession {
     if (dest) this.rememberCaptureDest(dest);
     else this.readCaptureDest();
     this.captureFolder = 'Inbox';
+    this.captureGeneration += 1;
     this.captureOpen = true;
     void this.refreshToday();
   }
@@ -1952,6 +1956,7 @@ export class InkSession {
   openCaptureIn(folder: string): void {
     this.captureDest = 'note';
     this.captureFolder = folder;
+    this.captureGeneration += 1;
     this.captureOpen = true;
     void this.refreshToday();
   }

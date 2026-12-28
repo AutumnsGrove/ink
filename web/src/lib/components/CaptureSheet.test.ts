@@ -11,6 +11,7 @@ function stubSession(overrides: Record<string, unknown> = {}): InkSession {
     captureFolder: 'Inbox',
     captureDraftDirty: false,
     drafts: { read: () => null, keep: vi.fn() },
+    captureGeneration: 1,
     syncDot: 'synced',
     todayInfo: { date: '2026-12-28', path: 'Journal/2026/2026-12-28.md', time: '09:15' },
     notes: [],
@@ -321,6 +322,53 @@ describe('CaptureSheet editor parity (D119)', () => {
     // The older save must not clear the newer kept draft or close the reopened sheet.
     expect(store.kept?.text).toBe('newer words from the reopened sheet');
     expect(session.closeCapture).not.toHaveBeenCalled();
+  });
+
+  it("leaves a reopened sheet's pending photo chip alone when an older save resolves", async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:late');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    type KeptDraft = { title: string; text: string; folder: string; alsoLog: boolean };
+    const store: { kept: KeptDraft | null } = { kept: null };
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const capture = vi.fn(async () => {
+      await held;
+      return null;
+    });
+    const session = stubSession({
+      drafts: {
+        read: () => store.kept,
+        keep: (draft: KeptDraft | null) => {
+          store.kept = draft && draft.text.trim() !== '' ? draft : null;
+        },
+      },
+      capture,
+    });
+    const first = render(CaptureSheet, { props: { session } });
+    const box = screen.getByRole('textbox', {
+      name: 'What do you want to capture?',
+    }) as HTMLTextAreaElement;
+    typeInto(box, 'first words');
+    await waitFor(() => expect(store.kept?.text).toBe('first words'));
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+
+    // Closed and reopened while the save is in flight; the reopened sheet picks a photo, no words change.
+    first.unmount();
+    (session as unknown as { captureGeneration: number }).captureGeneration = 2;
+    render(CaptureSheet, { props: { session } });
+    const input = document.querySelector<HTMLInputElement>('input.photo-input')!;
+    const file = new File(['png'], 'canal.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    await fireEvent.change(input);
+    await screen.findByText('canal.png');
+
+    release();
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+    // The chip is still there and the older save neither closed nor cleared the reopened sheet.
+    expect(screen.getByText('canal.png')).toBeTruthy();
+    expect(session.closeCapture).not.toHaveBeenCalled();
+    expect(store.kept?.text).toBe('first words');
   });
 
   it('keeps Save busy through attachment cleanup so a retry cannot race the removal', async () => {

@@ -19,6 +19,9 @@
   let { session }: { session: InkSession } = $props();
 
   const kept = untrack(() => session.drafts.read());
+  // Which opening of the sheet this instance is: a save that resolves after the sheet was closed and
+  // reopened must leave the newer sheet alone, even when the draft store alone cannot tell (D119).
+  const opening = untrack(() => session.captureGeneration);
   // A kept draft goes back to the folder it was headed for.
   if (kept) untrack(() => (session.captureFolder = kept.folder));
 
@@ -515,13 +518,15 @@
     const sentFiles = new Set(picked.map((p) => p.file));
     for (const p of photos) if (sentFiles.has(p.file)) URL.revokeObjectURL(p.url);
     photos = photos.filter((p) => !sentFiles.has(p.file));
-    // Changed means either this sheet's own fields moved on, or a newer kept draft exists (the sheet can be
-    // closed and reopened while a save is in flight — the reopened sheet writes the draft store, never
-    // this component's state).
+    // Changed means this sheet's own fields moved on, a newer kept draft exists, or the sheet was closed
+    // and reopened while the save was in flight (a reopened sheet can hold pending photo chips that the
+    // draft store knows nothing about).
     const sentSnap = JSON.stringify(sent);
     const draftNow = session.drafts.read();
     const changed =
-      JSON.stringify(snapshot()) !== sentSnap || JSON.stringify(draftNow ?? sent) !== sentSnap;
+      JSON.stringify(snapshot()) !== sentSnap ||
+      JSON.stringify(draftNow ?? sent) !== sentSnap ||
+      session.captureGeneration !== opening;
     // A chip picked while Save was in flight keeps the sheet open. The words it already captured are
     // cleared when they did not change, so saving the late chip does not repeat the whole capture.
     if (photos.length > 0) {
