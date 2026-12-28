@@ -959,3 +959,31 @@ Shown `mockups/ask.html` (Search screen with the ask card: desktop variants "und
   index, the card is simply absent; Search reads as it does today.
 
 → D118.
+
+## Round 46 — 2026-12-28 — the capture sheet's missing hand
+
+Reported from the Today page's quick capture (her words):
+
+> "i just typed out a quick note, from the today page in the app. i wanted to link a note. i type in
+> "[[" like i can in a real note, and expected the preview thing to come up. no way to do it! also,
+> thsi isnt directly related but is in the same surface, there is no way to use formatting tools like
+> in our editor, nor upload a photo, in that quick capture gesture!"
+
+Plan review found the capture sheet is a bare textarea, and photo upload exists nowhere in the web app
+(not in the note editor either — only imported attachments render). Asked via qna:
+
+- **Photo attach scope:** "Capture + editor" — one shared helper; the FormatBar gets the same photo
+  button so notes and captures both get images.
+- **Capture toolbar:** "All nine + photo" — exact editor parity (bold, italic, highlight, code, link,
+  tag, task, callout, margin note, photo).
+- **Desktop app:** "Web now, desktop later" — the Mac InkyLetters capture follows in a desktop pass.
+
+→ D119.
+
+## Round 47 — 2026-12-28 — the capture parity mockup
+
+Shown `mockups/capture-parity.html` (capture sheet with the `[[` picker open; capture sheet with a
+photo chip; phone sheet; the editor's FormatBar with ＋ Photo). Asked in chat after she opened it:
+"yeah that looks good!"
+
+→ D119 (approved as drawn).
