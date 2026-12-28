@@ -56,6 +56,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runImport(ctx, args[1:], stdout, stderr)
 	case "embed":
 		return runEmbed(ctx, args[1:], stdout, stderr)
+	case "eval":
+		return runEval(ctx, args[1:], stdout, stderr)
 	case "version", "--version", "-version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0
@@ -80,6 +82,7 @@ Usage:
   ink reindex [-data DIR]            rebuild the index and heads from the vault directory
   ink import -from DIR [-data DIR] [-apply]  dry-run a markdown folder import (add -apply to write)
   ink embed [-data DIR] [-env FILE] [-apply]  dry-run the meaning index (add -apply to embed note chunks)
+  ink eval [-corpus DIR] [-env FILE]  ask the fixture corpus through real models (make eval; costs a little)
   ink version                        print the build string
   ink help                           show this text
 `)

@@ -73,9 +73,12 @@ type Prompt struct {
 type Answer struct {
 	Text    string
 	Sources []string
-	Model   string
-	Tokens  int
-	CostUSD float64
+	// Retrieved is the retrieved notes' paths in rank order, distinct: what the model was shown and what
+	// a citation may name. Never sent to the client; the eval reads it for retrieval recall (D117).
+	Retrieved []string
+	Model     string
+	Tokens    int
+	CostUSD   float64
 }
 
 // Store is the narrow slice of *store.Store the service needs.
@@ -257,50 +260,20 @@ func (s *Service) Ask(ctx context.Context, question string) (Answer, error) {
 	if q == "" || utf8.RuneCountInString(q) > MaxQuestionChars {
 		return Answer{}, ErrQuestion
 	}
-	model := s.emb.Model()
-	rows, err := s.store.AskChunks(ctx, model)
+	passages, err := s.retrieve(ctx, q)
 	if err != nil {
-		return Answer{}, fmt.Errorf("ask: read the meaning index: %w", err)
+		return Answer{}, err
 	}
-	if len(rows) == 0 {
-		return Answer{}, ErrNoIndex
-	}
-	embedded, err := s.emb.Embed(ctx, []string{q})
-	if err != nil {
-		return Answer{}, fmt.Errorf("ask: embed the question: %w", err)
-	}
-	if len(embedded.Vectors) != 1 {
-		return Answer{}, fmt.Errorf("ask: the embedder returned %d vectors for one question", len(embedded.Vectors))
-	}
-	chunks := make([]Chunk, 0, len(rows))
-	for _, r := range rows {
-		chunks = append(chunks, Chunk{Path: r.Path, Index: r.Chunk, Vector: r.Vector})
-	}
-	hits := Rank(chunks, embedded.Vectors[0], MaxChunks, MaxNotes)
-	if len(hits) == 0 {
-		return Answer{Text: NoMatchText, Sources: []string{}}, nil
-	}
-	contents := make(map[string]string, len(hits))
-	for _, h := range hits {
-		if _, ok := contents[h.Path]; ok {
-			continue
-		}
-		note, noteErr := s.store.NoteByPath(ctx, h.Path)
-		if errors.Is(noteErr, sync.ErrNotFound) {
-			continue
-		}
-		if noteErr != nil {
-			return Answer{}, fmt.Errorf("ask: read a note: %w", noteErr)
-		}
-		contents[h.Path] = note.Content
-	}
-	passages := Passages(hits, contents)
 	if len(passages) == 0 {
-		return Answer{Text: NoMatchText, Sources: []string{}}, nil
+		return Answer{Text: NoMatchText, Sources: []string{}, Retrieved: []string{}}, nil
 	}
 	allowed := make(map[string]bool, len(passages))
+	retrieved := make([]string, 0, len(passages))
 	for _, p := range passages {
-		allowed[p.Path] = true
+		if !allowed[p.Path] {
+			allowed[p.Path] = true
+			retrieved = append(retrieved, p.Path)
+		}
 	}
 	prompt := BuildPrompt(q, passages, MaxContextChars)
 	out, err := s.ans.Answer(ctx, prompt.System, prompt.User)
@@ -312,10 +285,54 @@ func (s *Service) Ask(ctx context.Context, question string) (Answer, error) {
 		sources = []string{}
 	}
 	return Answer{
-		Text:    text,
-		Sources: sources,
-		Model:   out.Model,
-		Tokens:  out.Tokens,
-		CostUSD: out.CostUSD,
+		Text:      text,
+		Sources:   sources,
+		Retrieved: retrieved,
+		Model:     out.Model,
+		Tokens:    out.Tokens,
+		CostUSD:   out.CostUSD,
 	}, nil
+}
+
+// retrieve embeds the question, ranks the current chunk vectors and rebuilds the best passages' text.
+// An empty index is ErrNoIndex; no positive match is an empty slice with no error.
+func (s *Service) retrieve(ctx context.Context, q string) ([]Passage, error) {
+	model := s.emb.Model()
+	rows, err := s.store.AskChunks(ctx, model)
+	if err != nil {
+		return nil, fmt.Errorf("ask: read the meaning index: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, ErrNoIndex
+	}
+	embedded, err := s.emb.Embed(ctx, []string{q})
+	if err != nil {
+		return nil, fmt.Errorf("ask: embed the question: %w", err)
+	}
+	if len(embedded.Vectors) != 1 {
+		return nil, fmt.Errorf("ask: the embedder returned %d vectors for one question", len(embedded.Vectors))
+	}
+	chunks := make([]Chunk, 0, len(rows))
+	for _, r := range rows {
+		chunks = append(chunks, Chunk{Path: r.Path, Index: r.Chunk, Vector: r.Vector})
+	}
+	hits := Rank(chunks, embedded.Vectors[0], MaxChunks, MaxNotes)
+	if len(hits) == 0 {
+		return nil, nil
+	}
+	contents := make(map[string]string, len(hits))
+	for _, h := range hits {
+		if _, ok := contents[h.Path]; ok {
+			continue
+		}
+		note, noteErr := s.store.NoteByPath(ctx, h.Path)
+		if errors.Is(noteErr, sync.ErrNotFound) {
+			continue
+		}
+		if noteErr != nil {
+			return nil, fmt.Errorf("ask: read a note: %w", noteErr)
+		}
+		contents[h.Path] = note.Content
+	}
+	return Passages(hits, contents), nil
 }

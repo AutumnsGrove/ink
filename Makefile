@@ -16,7 +16,7 @@ GO_FILES   := $(shell find . -name '*.go' -not -path './$(WEB_DIR)/node_modules/
 GOVERSION  := $(shell $(GO) env GOVERSION)
 
 .DEFAULT_GOAL := check
-.PHONY: help check check-fast fmt fmt-check vet lint test test-watcher test-backup nocgo web web-check web-e2e guard gitleaks build clean tidy version verify-embed fuzz-smoke
+.PHONY: help check check-fast fmt fmt-check vet lint test test-watcher test-backup nocgo web web-check web-e2e guard gitleaks build clean tidy version verify-embed fuzz-smoke eval
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -100,6 +100,9 @@ web-e2e: ## Playwright, axe and the walker against the real binary (needs `make 
 	cd $(WEB_DIR) && $(PNPM) exec playwright test
 
 ## --- build ---------------------------------------------------------------------------------------------
+
+eval: ## Operator-run ask eval on the fixture corpus (real models; needs OPENROUTER_KEY; never CI)
+	$(GO) run ./cmd/ink eval -corpus eval/corpus
 
 build: ## Build the binary
 	$(GO) build -o $(BIN) ./cmd/ink
