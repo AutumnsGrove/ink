@@ -371,6 +371,20 @@ describe('CaptureSheet editor parity (D119)', () => {
     expect(store.kept?.text).toBe('first words');
   });
 
+  it('still saves and closes after a same-instance reopen (slash command) before Save', async () => {
+    const session = mount();
+    // A slash command can close and reopen the sheet in one tick without remounting this instance.
+    (session as unknown as { captureGeneration: number }).captureGeneration += 1;
+    const box = screen.getByRole('textbox', {
+      name: 'What do you want to capture?',
+    }) as HTMLTextAreaElement;
+    typeInto(box, 'words after reopen');
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(session.closeCapture).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(session.drafts.keep).toHaveBeenCalledWith(null);
+  });
+
   it('keeps Save busy through attachment cleanup so a retry cannot race the removal', async () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:canal');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);

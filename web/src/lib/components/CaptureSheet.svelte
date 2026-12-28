@@ -19,9 +19,6 @@
   let { session }: { session: InkSession } = $props();
 
   const kept = untrack(() => session.drafts.read());
-  // Which opening of the sheet this instance is: a save that resolves after the sheet was closed and
-  // reopened must leave the newer sheet alone, even when the draft store alone cannot tell (D119).
-  const opening = untrack(() => session.captureGeneration);
   // A kept draft goes back to the folder it was headed for.
   if (kept) untrack(() => (session.captureFolder = kept.folder));
 
@@ -474,6 +471,10 @@
     }
     saving = true;
     error = null;
+    // The opening this save belongs to. Comparing at resolution detects a close/reopen while it was in
+    // flight without misfiring on a reopen that happened before Save (the sheet can stay mounted across
+    // its own slash-command reopen, D119).
+    const startedAt = session.captureGeneration;
     const written: { file: File; path: string; name: string }[] = [];
     const embeds: string[] = [];
     for (const photo of picked) {
@@ -526,7 +527,7 @@
     const changed =
       JSON.stringify(snapshot()) !== sentSnap ||
       JSON.stringify(draftNow ?? sent) !== sentSnap ||
-      session.captureGeneration !== opening;
+      session.captureGeneration !== startedAt;
     // A chip picked while Save was in flight keeps the sheet open. The words it already captured are
     // cleared when they did not change, so saving the late chip does not repeat the whole capture.
     if (photos.length > 0) {
