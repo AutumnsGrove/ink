@@ -278,11 +278,24 @@ private func instant(_ iso: String) -> Date {
     @Test func normalizesADecomposedUnicodeTitleToNFC() {
         let decomposed = "cafe\u{301} notes"
         let composed = "caf\u{00E9} notes"
+        // Swift String == is canonically equivalent, so the guard here is the scalar sequence.
+        #expect(!decomposed.unicodeScalars.elementsEqual(decomposed.precomposedStringWithCanonicalMapping.unicodeScalars))
+
         let got = Capture.captureTarget(titleInput: "", text: decomposed, folder: "Inbox", existingPaths: [])
-        #expect(got == .ok(path: "Inbox/\(composed).md", title: composed))
-        guard case .ok(let path, _) = got else { return }
-        #expect(path.precomposedStringWithCanonicalMapping == path)
-        #expect(Capture.captureTarget(titleInput: decomposed, text: "x", folder: "Inbox", existingPaths: []) == .ok(path: "Inbox/\(composed).md", title: composed))
+        guard case .ok(let path, let title) = got else {
+            Issue.record("derived capture failed: \(got)")
+            return
+        }
+        #expect(path.unicodeScalars.elementsEqual("Inbox/\(composed).md".unicodeScalars))
+        #expect(title.unicodeScalars.elementsEqual(composed.unicodeScalars))
+
+        let typed = Capture.captureTarget(titleInput: decomposed, text: "x", folder: "Inbox", existingPaths: [])
+        guard case .ok(let typedPath, let typedTitle) = typed else {
+            Issue.record("typed capture failed: \(typed)")
+            return
+        }
+        #expect(typedPath.unicodeScalars.elementsEqual("Inbox/\(composed).md".unicodeScalars))
+        #expect(typedTitle.unicodeScalars.elementsEqual(composed.unicodeScalars))
     }
 
     @Test func derivesAnUntitledPathForTextThatYieldsNoTitle() {
@@ -357,6 +370,17 @@ private func instant(_ iso: String) -> Date {
             }
         }
         #expect(FileManager.default.fileExists(atPath: root.deletingLastPathComponent().appendingPathComponent("escape.md").path) == false)
+    }
+
+    @Test func rejectsADecomposedUnicodePath() throws {
+        let root = try makeVault()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let writer = VaultWriter(root: root)
+        let decomposed = "Inbox/cafe\u{301}.md"
+        #expect(throws: WriterError.invalidPath(decomposed)) {
+            try writer.writeAtomic(path: decomposed, content: "x")
+        }
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Inbox").path) == false)
     }
 
     @Test func leavesNoTempFilesBehindAndWritesWholeBytes() throws {

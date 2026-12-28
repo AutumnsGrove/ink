@@ -122,7 +122,9 @@ public struct VaultWriter: Sendable {
     private func validate(_ path: String) throws {
         let invalid = WriterError.invalidPath(path)
         guard !path.isEmpty, path.utf8.count <= Self.maxPathBytes else { throw invalid }
-        guard path.precomposedStringWithCanonicalMapping == path else { throw invalid }
+        // Swift's String `==` compares canonically, so compare scalar sequences to reject a decomposed path.
+        let normalized = path.precomposedStringWithCanonicalMapping
+        guard path.unicodeScalars.elementsEqual(normalized.unicodeScalars) else { throw invalid }
         guard !path.unicodeScalars.contains(where: { $0.value == 0 }) else { throw invalid }
         guard !path.contains("\\") else { throw invalid }
         guard !path.hasPrefix("/"), !path.hasSuffix("/"), !path.contains("//") else { throw invalid }
