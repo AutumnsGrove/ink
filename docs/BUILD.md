@@ -597,6 +597,7 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   FormatBar (`FormatBar` photo button, `session.saveAttachment`, `web/src/lib/app/attachmentName.ts`;
   PNG/JPEG/GIF/WebP, ≤ 64 MiB, `attachments/YYYY/MM/<stem>.<ext>`, `![[name]]`). Capture photos wait as
   chips until Save and Discard leaves nothing; editor photos save at once and render inline.
+  **Deployed 2026-12-28** in `r371.e152769` (and carried in `r376.11ec6d2`).
 
 ### S8a — Replica core, offline shell and conflicts
 
@@ -879,6 +880,12 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   and `make eval`. The boundary was written in `homelab/docs/ink.md` before the first outbound call
   (d51e404). **One real eval run, 2026-12-28: PASS** — recall 10/10 (100%), cited 10/10 (100%), every
   citation resolves, 5,523 answer tokens ($0.0062) + 15 index chunks in 1 call (721 tokens, $0.0000).
+  **Deployed 2026-12-28 (`r376.11ec6d2`, digest `d2d568989ad5…`, memory 8.7 MiB)**: `OPENROUTER_KEY` in
+  the server env (one compose recreate after syncing `~/ink`, since the watcher only updates the
+  container), index refreshed (23 chunks over 7 notes, 1 call, $0.0000), three live questions answered
+  with 3–5 cited sources. The first live call failed 502: #69 added sentinel stage logging
+  (`reason=index`), and #70 replaced `AskChunks`'s SQL `ORDER BY` over vector blobs (SQLite spilled
+  ~30 MB to temp, a 16 MiB tmpfs in the container → `database or disk is full`) with a Go sort.
 - **Gates**: provider/model/scope settled 2026-12-28 (D117); the boundary is written before the first
   outbound call. The embedding index may ship before "ask your notes" if link suggestions, related
   notes or slip-box triage want it (D23); it needs her approval of the model and a `STACK.md` row first.
