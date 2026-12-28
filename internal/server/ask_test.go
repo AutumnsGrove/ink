@@ -97,6 +97,36 @@ func TestAsk_HappyReturnsTheAnswerSourcesAndModel(t *testing.T) {
 	}
 }
 
+func TestAskAvailable_ReportsWhetherTheServerCanAnswer(t *testing.T) {
+	_, _, off := newAskServer(t, nil)
+	rec := request(t, off, http.MethodGet, "/api/ask", "example.test", authed())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/ask = %d, want 200", rec.Code)
+	}
+	var body struct {
+		Available bool `json:"available"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body: %v", err)
+	}
+	if body.Available {
+		t.Errorf("available = true without an asker")
+	}
+	_, _, on := newAskServer(t, &fakeAsker{answer: ask.Answer{Text: "ok"}})
+	rec = request(t, on, http.MethodGet, "/api/ask", "example.test", authed())
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body: %v", err)
+	}
+	if !body.Available {
+		t.Errorf("available = false with an asker wired")
+	}
+	// Identity holds on the availability probe too.
+	rec = request(t, on, http.MethodGet, "/api/ask", "example.test", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("unauthenticated GET /api/ask = %d, want 403", rec.Code)
+	}
+}
+
 func TestAsk_UnconfiguredAnswers503WithNoContent(t *testing.T) {
 	_, _, h := newAskServer(t, nil)
 	rec := requestBody(t, h, http.MethodPost, "/api/ask", askJSON(t, "anything"), writeHeaders(nil))
@@ -202,10 +232,13 @@ func TestAsk_GuardsHoldLikeEveryOtherRoute(t *testing.T) {
 	if f.calls != 0 {
 		t.Errorf("an unauthenticated request reached the asker %d time(s)", f.calls)
 	}
-	// The route is POST only: a GET falls through to the API 404, never to the asker.
+	// GET is only the availability probe: it answers whether ask is wired and never calls the asker.
 	rec = request(t, h, http.MethodGet, "/api/ask", "example.test", authed())
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("GET /api/ask = %d, want 404", rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Errorf("GET /api/ask = %d, want 200", rec.Code)
+	}
+	if f.calls != 0 {
+		t.Errorf("the availability probe called the asker %d time(s)", f.calls)
 	}
 }
 

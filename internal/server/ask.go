@@ -28,6 +28,13 @@ type askRequest struct {
 	Question string `json:"question"`
 }
 
+// handleAskAvailable is GET /api/ask: whether ask is configured on this server, so the Search screen
+// shows the ask card only when it can actually answer (D117). It never calls a model and never echoes
+// anything about the key.
+func (s *Server) handleAskAvailable(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"available": s.asker != nil})
+}
+
 // handleAsk is POST /api/ask (S11, D117): retrieve the best meaning chunks for the question, answer with
 // the chat model, and return the markdown plus the cited notes. Identity, Host and Origin guards apply
 // like every other /api route; the question, the excerpts and the answer are never logged or echoed in

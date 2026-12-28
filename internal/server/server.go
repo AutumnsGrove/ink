@@ -134,6 +134,7 @@ func New(version string, log *slog.Logger, static fs.FS, cfg config.Config, opts
 		s.mux.HandleFunc("GET /api/versions/{path...}", s.handleVersions)
 		s.mux.HandleFunc("GET /api/search", s.handleSearch)
 		s.mux.HandleFunc("GET /api/related", s.handleRelated)
+		s.mux.HandleFunc("GET /api/ask", s.handleAskAvailable)
 		s.mux.HandleFunc("POST /api/ask", s.handleAsk)
 		s.mux.HandleFunc("GET /api/tags", s.handleTags)
 		s.mux.HandleFunc("GET /api/links/{path...}", s.handleLinks)
