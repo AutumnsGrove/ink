@@ -18,10 +18,11 @@ const (
 	askDefaultTimeout  = 30 * time.Second
 )
 
-// Asker is what POST /api/ask needs: the ask service, or a test fake. Its Ask runs one question over the
-// meaning index and returns the validated answer.
+// Asker is what /api/ask needs: the ask service, or a test fake. Ask runs one question over the meaning
+// index and returns the validated answer; Ready says whether the index has anything current to retrieve.
 type Asker interface {
 	Ask(ctx context.Context, question string) (ask.Answer, error)
+	Ready(ctx context.Context) (bool, error)
 }
 
 type askRequest struct {
@@ -31,8 +32,16 @@ type askRequest struct {
 // handleAskAvailable is GET /api/ask: whether ask is configured on this server, so the Search screen
 // shows the ask card only when it can actually answer (D117). It never calls a model and never echoes
 // anything about the key.
-func (s *Server) handleAskAvailable(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"available": s.asker != nil})
+func (s *Server) handleAskAvailable(w http.ResponseWriter, r *http.Request) {
+	available := false
+	if s.asker != nil {
+		// The index check reads one row at most and calls no model; a read failure reads as unavailable
+		// (the panel stays hidden, the error content never leaves the server).
+		if ready, err := s.asker.Ready(r.Context()); err == nil {
+			available = ready
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"available": available})
 }
 
 // handleAsk is POST /api/ask (S11, D117): retrieve the best meaning chunks for the question, answer with

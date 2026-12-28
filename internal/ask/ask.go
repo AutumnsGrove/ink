@@ -84,6 +84,7 @@ type Answer struct {
 // Store is the narrow slice of *store.Store the service needs.
 type Store interface {
 	AskChunks(ctx context.Context, model string) ([]store.AskChunk, error)
+	HasAskChunks(ctx context.Context, model string) (bool, error)
 	NoteByPath(ctx context.Context, path string) (store.Note, error)
 }
 
@@ -292,6 +293,17 @@ func (s *Service) Ask(ctx context.Context, question string) (Answer, error) {
 		Tokens:    out.Tokens,
 		CostUSD:   out.CostUSD,
 	}, nil
+}
+
+// Ready reports whether the meaning index holds at least one current chunk for the embedding model, so
+// the server can hide the ask panel until there is something to retrieve from (D118). It never calls a
+// model.
+func (s *Service) Ready(ctx context.Context) (bool, error) {
+	ok, err := s.store.HasAskChunks(ctx, s.emb.Model())
+	if err != nil {
+		return false, fmt.Errorf("ask: check the meaning index: %w", err)
+	}
+	return ok, nil
 }
 
 // retrieve embeds the question, ranks the current chunk vectors and rebuilds the best passages' text.

@@ -222,6 +222,13 @@ func (f *fakeStore) AskChunks(_ context.Context, model string) ([]store.AskChunk
 	return f.chunks, nil
 }
 
+func (f *fakeStore) HasAskChunks(_ context.Context, _ string) (bool, error) {
+	if f.chunksErr != nil {
+		return false, f.chunksErr
+	}
+	return len(f.chunks) > 0, nil
+}
+
 func (f *fakeStore) NoteByPath(_ context.Context, path string) (store.Note, error) {
 	if f.noteErr != nil {
 		return store.Note{}, f.noteErr
@@ -425,5 +432,26 @@ func TestService_MissingNoteContentIsSkipped(t *testing.T) {
 	}
 	if strings.Contains(got.Text, "[[Notes/a.md]]") {
 		t.Errorf("a citation to a missing note survived: %q", got.Text)
+	}
+}
+
+func TestService_ReadyReflectsTheCurrentIndexWithoutCallingAModel(t *testing.T) {
+	st, emb, ans := newWorld()
+	svc := NewService(st, emb, ans)
+	ok, err := svc.Ready(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("Ready with chunks = %v, %v; want true", ok, err)
+	}
+	st.chunks = nil
+	ok, err = svc.Ready(context.Background())
+	if err != nil || ok {
+		t.Fatalf("Ready with an empty index = %v, %v; want false", ok, err)
+	}
+	st.chunksErr = errors.New("db down")
+	if _, err := svc.Ready(context.Background()); err == nil {
+		t.Error("Ready ignored a store error")
+	}
+	if emb.calls != 0 || ans.calls != 0 {
+		t.Errorf("Ready called a model: embed %d, answer %d", emb.calls, ans.calls)
 	}
 }

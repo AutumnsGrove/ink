@@ -23,9 +23,18 @@ import (
 type fakeAsker struct {
 	answer   ask.Answer
 	err      error
+	ready    bool
+	readyErr error
 	block    bool
 	calls    int
 	question string
+}
+
+func (f *fakeAsker) Ready(_ context.Context) (bool, error) {
+	if f.readyErr != nil {
+		return false, f.readyErr
+	}
+	return f.ready, nil
 }
 
 func (f *fakeAsker) Ask(ctx context.Context, question string) (ask.Answer, error) {
@@ -112,13 +121,35 @@ func TestAskAvailable_ReportsWhetherTheServerCanAnswer(t *testing.T) {
 	if body.Available {
 		t.Errorf("available = true without an asker")
 	}
-	_, _, on := newAskServer(t, &fakeAsker{answer: ask.Answer{Text: "ok"}})
+	_, _, on := newAskServer(t, &fakeAsker{answer: ask.Answer{Text: "ok"}, ready: true})
 	rec = request(t, on, http.MethodGet, "/api/ask", "example.test", authed())
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("body: %v", err)
 	}
 	if !body.Available {
-		t.Errorf("available = false with an asker wired")
+		t.Errorf("available = false with an asker wired and an index ready")
+	}
+	// A wired asker with an empty index is not available: the card stays hidden until there is
+	// something to retrieve from (D118).
+	_, _, empty := newAskServer(t, &fakeAsker{ready: false})
+	rec = request(t, empty, http.MethodGet, "/api/ask", "example.test", authed())
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body: %v", err)
+	}
+	if body.Available {
+		t.Errorf("available = true with an empty meaning index")
+	}
+	// A ready-check failure reads as unavailable, never as a leaked error.
+	_, _, broken := newAskServer(t, &fakeAsker{readyErr: errors.New("db down")})
+	rec = request(t, broken, http.MethodGet, "/api/ask", "example.test", authed())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/ask on a ready failure = %d, want 200", rec.Code)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body: %v", err)
+	}
+	if body.Available || strings.Contains(rec.Body.String(), "db down") {
+		t.Errorf("a ready failure = %s, want available false with no detail", rec.Body.String())
 	}
 	// Identity holds on the availability probe too.
 	rec = request(t, on, http.MethodGet, "/api/ask", "example.test", nil)
