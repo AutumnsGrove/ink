@@ -298,6 +298,38 @@ func TestAskChunks_ReturnsOnlyCurrentLiveNoteVectorsForTheModel(t *testing.T) {
 	}
 }
 
+func TestAskChunks_ReturnsRowsSortedByPathThenChunk(t *testing.T) {
+	s := newTestStore(t)
+	eng, _ := newTestEngine(s)
+	ctx := context.Background()
+	hz := noteWithContent(t, s, eng, 1, "Notes/z.md", "z")
+	ha := noteWithContent(t, s, eng, 2, "Notes/a.md", "a")
+	// Seed out of order: z first, then a's second chunk, then a's first.
+	if err := s.ReplaceNoteEmbeddings(ctx, []EmbeddingRow{
+		{Path: "Notes/z.md", Chunk: 0, ChunkHash: "z0", HeadHash: hz, Model: "m", Dims: 1, Vector: []float32{1}},
+		{Path: "Notes/a.md", Chunk: 1, ChunkHash: "a1", HeadHash: ha, Model: "m", Dims: 1, Vector: []float32{1}},
+		{Path: "Notes/a.md", Chunk: 0, ChunkHash: "a0", HeadHash: ha, Model: "m", Dims: 1, Vector: []float32{1}},
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	got, err := s.AskChunks(ctx, "m")
+	if err != nil {
+		t.Fatalf("AskChunks: %v", err)
+	}
+	want := []struct {
+		path  string
+		chunk int
+	}{{"Notes/a.md", 0}, {"Notes/a.md", 1}, {"Notes/z.md", 0}}
+	if len(got) != len(want) {
+		t.Fatalf("AskChunks returned %d rows, want %d", len(got), len(want))
+	}
+	for i, w := range want {
+		if got[i].Path != w.path || got[i].Chunk != w.chunk {
+			t.Errorf("row %d = %s#%d, want %s#%d", i, got[i].Path, got[i].Chunk, w.path, w.chunk)
+		}
+	}
+}
+
 func TestAskChunks_ExcludesTheAppFolderAndHasAskChunks(t *testing.T) {
 	s := newTestStore(t)
 	eng, _ := newTestEngine(s)
