@@ -13,7 +13,7 @@ import (
 	"github.com/AutumnsGrove/ink/internal/store"
 )
 
-// runIngestToken is the one admin surface for the ingest door's hashed tokens (S12, D121, Harbor's
+// runIngestToken is the one admin surface for the ingest door's hashed tokens (S12, D122, Harbor's
 // shape): mint creates a service's token and prints it once, rotate replaces it, revoke stops it, and
 // list shows state and last-seen without any secret. Tokens are stored as SHA-256 only; the plaintext
 // belongs in the calling service's own config, never in Inky's .env, a doc or a log.

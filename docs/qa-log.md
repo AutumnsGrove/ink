@@ -1039,4 +1039,4 @@ response shape, how `{title, body, metadata?}` becomes a file, and slug collisio
 - **How far to go outside the ink repo:** "Also adapt the exporter" — Glimmer's exporter is adapted in
   its own repo, worked in a worktree.
 
-→ D121.
+→ D122.

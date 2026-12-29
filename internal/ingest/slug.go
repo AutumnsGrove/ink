@@ -4,7 +4,7 @@ import "strings"
 
 // Slug is the canonical file-name stem for a title: lowercased, every run of characters outside a-z0-9
 // collapsed to one "-", trimmed of dashes, at most 80 characters, and "untitled" when nothing is left
-// (Harbor's export rule, D121).
+// (Harbor's export rule, D122).
 func Slug(title string) string {
 	return slugify(title, MaxSlugChars, "untitled")
 }

@@ -24,7 +24,7 @@ values; the container receives only the runtime subset.
 
 `OPENROUTER_KEY` lives in `.env` too, mode `0600`, its name only in docs. The core app needs no secret
 without the AI slice. **Ingest tokens are not `.env` keys**: each service's token is stored hashed (SHA-256)
-in `ink.db` and managed with `ink ingest-token mint|rotate|revoke|list <service>` (D121, `docs/INGEST.md`);
+in `ink.db` and managed with `ink ingest-token mint|rotate|revoke|list <service>` (D122, `docs/INGEST.md`);
 the plaintext is printed once and goes in the calling app's own config. The nightly backup's R2 token and
 crypt passphrase live only in the deploy user's `~/.config/rclone/rclone.conf` (mode `0600`) — never in the
 repo, the container or `.env` — and the passphrase's recovery copy is kept off the potato (see Backups

@@ -26,7 +26,7 @@ Origin and identity guards so probes and Meridian work; `/api/ingest` is the one
 per-service bearer token, an allowlisted Host, and refusing a mismatched Origin while accepting an absent one
 for server-to-server calls. The ingest tokens are stored only as SHA-256 hex in `ink.db` (a database dump is
 a list of service names, not keys), minted and revoked with `ink ingest-token`, compared in constant time,
-and never logged; a valid token can write only its own folders, never `_ink/` (D121). Host and Origin stay
+and never logged; a valid token can write only its own folders, never `_ink/` (D122). Host and Origin stay
 underneath the identity header because a DNS-rebinding attack makes the two headers agree with each other and
 disagree with their real origin.
 
@@ -49,7 +49,7 @@ never in a log or an error body).
 ## What is not
 
 - "No login screen": that is the design; Tailscale identity plus the tailnet is the boundary, and `/api/ingest`
-  is token-authenticated for the other apps (hashed tokens in `ink.db`, D121). It is documented, not
+  is token-authenticated for the other apps (hashed tokens in `ink.db`, D122). It is documented, not
   overlooked.
 - Anything that requires the attacker to already be on the tailnet and able to run code on the operator's
   devices.

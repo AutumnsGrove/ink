@@ -1020,7 +1020,7 @@ type LocalHead struct {
 	HasBase bool
 }
 
-// LocalOutcome names what a computed local write did (S12 ingest, D121).
+// LocalOutcome names what a computed local write did (S12 ingest, D122).
 type LocalOutcome string
 
 const (

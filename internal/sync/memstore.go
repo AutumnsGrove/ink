@@ -182,7 +182,7 @@ func (t *memTx) NoteContent(_ context.Context, hash string) (string, error) {
 }
 
 // LastContentByDevice returns the content of the newest version of path attributed to device, mirroring
-// the SQLite store's query (D121).
+// the SQLite store's query (D122).
 func (t *memTx) LastContentByDevice(_ context.Context, path, device string) (string, bool, error) {
 	f, ok := t.data.files[path]
 	if !ok {

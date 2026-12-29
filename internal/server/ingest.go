@@ -24,7 +24,7 @@ func bearerToken(header string) string {
 	return m[1]
 }
 
-// handleIngest is POST /api/ingest (S12, D121): the write-only, per-service bearer door.
+// handleIngest is POST /api/ingest (S12, D122): the write-only, per-service bearer door.
 //
 // The guards in serveHTTP already checked the Host and refused a mismatched Origin; identity is a
 // hashed service token here instead of Tailscale-User-Login. A request without a working token gets the

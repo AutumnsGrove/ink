@@ -14,7 +14,7 @@ import (
 	"github.com/AutumnsGrove/ink/internal/sync"
 )
 
-// The ingest door's boundaries (S12, D121): the token (401 / 403), the payload (400 / 413), the two write
+// The ingest door's boundaries (S12, D122): the token (401 / 403), the payload (400 / 413), the two write
 // modes (whole-file and D41 sections, conflict 409), and the rule that a token or a note's words never
 // reach a log line, an error body or another response.
 

@@ -191,7 +191,7 @@ func (s *Server) handleBusy(w http.ResponseWriter, _ *http.Request) {
 // serveHTTP applies the security/cache headers, then the route guards, then the mux.
 //
 //   - /healthz is exempt from Host, Origin and identity so probes and Meridian work.
-//   - /api/ingest skips the identity header (it uses a hashed per-service bearer token, S12/D121), still
+//   - /api/ingest skips the identity header (it uses a hashed per-service bearer token, S12/D122), still
 //     checks Host, accepts an absent Origin for server-to-server calls and refuses a mismatched one.
 //   - everything else requires an allowlisted Host and the operator's Tailscale-User-Login; state-changing
 //     requests and WebSocket upgrades also require an Origin in the allowlist.
