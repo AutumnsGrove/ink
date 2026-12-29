@@ -54,6 +54,7 @@ function setupWindow(opts: {
   height?: number;
   clientHeight?: number;
   viewport?: ViewportStub | null;
+  coarse?: boolean;
 }): void {
   const width = opts.width ?? 390;
   const height = opts.height ?? 844;
@@ -61,7 +62,12 @@ function setupWindow(opts: {
   stub(window, 'innerWidth', width);
   stub(window, 'innerHeight', height);
   stub(window, 'matchMedia', (query: string) => ({
-    matches: query === '(max-width: 760px)' ? width <= 760 : false,
+    matches:
+      query === '(max-width: 760px)'
+        ? width <= 760
+        : query === '(pointer: coarse)'
+          ? (opts.coarse ?? true)
+          : false,
   }));
   if (opts.viewport !== null) stub(window, 'visualViewport', opts.viewport ?? fakeViewport(height));
   stub(document.documentElement, 'clientHeight', clientHeight);
@@ -71,6 +77,7 @@ afterEach(() => {
   releasePreLift();
   document.documentElement.style.removeProperty('--keyboard-inset');
   document.documentElement.style.removeProperty('--visual-height');
+  document.documentElement.style.removeProperty('--keyboard-motion');
   for (const restore of restores.splice(0).reverse()) restore();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -158,13 +165,26 @@ describe('preLiftForKeyboard', () => {
     const inset = parseFloat(root.getPropertyValue('--keyboard-inset'));
     expect(inset).toBeGreaterThan(200);
     expect(parseFloat(root.getPropertyValue('--visual-height'))).toBeLessThan(844);
+    // The pre-lift must land before focus's visibility check, without waiting out a transition.
+    expect(root.getPropertyValue('--keyboard-motion')).toBe('0ms');
 
     vi.advanceTimersByTime(500);
     expect(parseFloat(root.getPropertyValue('--keyboard-inset'))).toBe(0);
+    expect(root.getPropertyValue('--keyboard-motion')).toBe('120ms');
   });
 
-  it('bad: does nothing on the desktop layout', () => {
+  it('bad: does nothing on the desktop layout or in a narrow desktop window with a mouse', () => {
     setupWindow({ width: 1280, height: 800, clientHeight: 800, viewport: fakeViewport(800) });
+    preLiftForKeyboard();
+    expect(document.documentElement.style.getPropertyValue('--keyboard-inset')).toBe('');
+
+    setupWindow({
+      width: 390,
+      height: 844,
+      clientHeight: 844,
+      viewport: fakeViewport(844),
+      coarse: false,
+    });
     preLiftForKeyboard();
     expect(document.documentElement.style.getPropertyValue('--keyboard-inset')).toBe('');
   });

@@ -77,6 +77,7 @@ afterEach(() => {
   releasePreLift();
   document.documentElement.style.removeProperty('--keyboard-inset');
   document.documentElement.style.removeProperty('--visual-height');
+  document.documentElement.style.removeProperty('--keyboard-motion');
   vi.restoreAllMocks();
 });
 
@@ -102,7 +103,9 @@ describe('CaptureSheet phone keyboard (D120)', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
-      value: (query: string) => ({ matches: query === '(max-width: 760px)' }),
+      value: (query: string) => ({
+        matches: query === '(max-width: 760px)' || query === '(pointer: coarse)',
+      }),
     });
     try {
       mount();
@@ -112,6 +115,7 @@ describe('CaptureSheet phone keyboard (D120)', () => {
       await fireEvent.pointerDown(box);
       const inset = parseFloat(document.documentElement.style.getPropertyValue('--keyboard-inset'));
       expect(inset).toBeGreaterThan(200);
+      expect(document.documentElement.style.getPropertyValue('--keyboard-motion')).toBe('0ms');
     } finally {
       if (width) Object.defineProperty(window, 'innerWidth', width);
       if (height) Object.defineProperty(window, 'innerHeight', height);

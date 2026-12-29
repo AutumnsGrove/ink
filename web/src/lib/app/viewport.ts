@@ -23,6 +23,7 @@ export interface Metrics {
 const PHONE_QUERY = '(max-width: 760px)';
 const INSET_PROP = '--keyboard-inset';
 const HEIGHT_PROP = '--visual-height';
+const MOTION_PROP = '--keyboard-motion';
 const PRE_LIFT_MS = 450;
 
 let rootEl: HTMLElement | null = null;
@@ -33,8 +34,13 @@ let preLiftTimer: ReturnType<typeof setTimeout> | null = null;
 
 function isPhoneViewport(): boolean {
   if (typeof window === 'undefined') return false;
-  if (typeof window.matchMedia === 'function') return window.matchMedia(PHONE_QUERY).matches;
-  return window.innerWidth <= 760;
+  if (typeof window.matchMedia === 'function') {
+    // A narrow desktop window with a mouse is not a phone: pre-lifting there would bounce on every click.
+    return window.matchMedia(PHONE_QUERY).matches && window.matchMedia('(pointer: coarse)').matches;
+  }
+  return (
+    window.innerWidth <= 760 && (typeof navigator === 'undefined' || navigator.maxTouchPoints > 0)
+  );
 }
 
 function layoutHeight(): number {
@@ -75,6 +81,9 @@ function publish(metrics: Metrics): void {
   if (!rootEl) return;
   rootEl.style.setProperty(HEIGHT_PROP, `${Math.round(metrics.visualHeight)}px`);
   rootEl.style.setProperty(INSET_PROP, `${Math.round(metrics.keyboardInset)}px`);
+  // The estimated lift must be instant, before Safari's pre-focus visibility check; a real keyboard
+  // resize keeps the short smooth transition.
+  rootEl.style.setProperty(MOTION_PROP, preLiftInset > 0 ? '0ms' : '120ms');
 }
 
 function clearPreLiftTimer(): void {
