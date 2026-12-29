@@ -2472,6 +2472,8 @@ mark {
 /* Search (the mockup's page inside the shell's column). */
 .search-screen {
   display: grid;
+  /* An auto column grows to its longest unbreakable line and pushes the screen past the phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-content: start;
 }
@@ -2588,6 +2590,7 @@ mark {
 /* Ask your notes (S11, D117): a card between the search bar and the filters; hidden when off. */
 .ask {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   background: var(--raised);
   border: 1px solid var(--rule-strong);
@@ -2596,6 +2599,7 @@ mark {
 }
 .askform {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .ask-head {
@@ -2604,6 +2608,7 @@ mark {
   gap: 8px;
 }
 .ask-title {
+  flex: none;
   margin: 0;
   font: 600 12px var(--font-ui);
   text-transform: uppercase;
@@ -2612,6 +2617,10 @@ mark {
 }
 .ask-model {
   margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   color: var(--ink-faint);
   font-family: var(--font-mono);
@@ -2657,9 +2666,11 @@ mark {
 }
 .ask-answer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .ask-prose {
+  overflow-wrap: anywhere;
   font: 15.5px/1.65 var(--font-serif);
 }
 .ask-prose p:first-child {
@@ -2676,6 +2687,7 @@ mark {
 }
 .sources {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding-top: 8px;
   border-top: 1px solid var(--rule);
@@ -2702,9 +2714,12 @@ mark {
   background: var(--hover);
 }
 .source-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--accent);
 }
 .source-path {
+  min-width: 0;
   color: var(--ink-faint);
   font-size: 11.5px;
   font-family: var(--font-mono);
