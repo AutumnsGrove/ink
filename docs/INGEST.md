@@ -176,9 +176,10 @@ re-send.
 - **Folders:** `Literature/Glimmer/<slug>.md` for documents; D41 shape as above. The one section Glimmer
   sends is `highlights`: every annotation in text order under its chapter heading (`### Chapter`), each a
   blockquote, its `hl` comment (`<!-- hl id=… color=… -->`, with `stale=true` on a mark whose text moved)
-  and her note as the paragraph after it. A document with no annotations has no section. Frontmatter is the
-  fixed key order with one app key, `glimmer_author`, when the document names an author; `source_url` is
-  written only for an `http(s)` source.
+  and her note as the paragraph after it (a note line that would read as a section marker has its `<`
+  written as `&lt;`, so it renders the same and never breaks the block). A document with no annotations has
+  no section. Frontmatter is the fixed key order with one app key, `glimmer_author`, when the document names
+  an author; there is no `source_url`, because Glimmer keeps the fetched page, not the address.
 - **Paths:** the file name is a slug of the document title; two documents with the same title append the
   short id (EXPORT.md's collision rule). The id is the document's stable id, so a re-export updates the same
   note.
