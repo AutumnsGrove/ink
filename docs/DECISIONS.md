@@ -2515,3 +2515,19 @@ Settled 2026-12-29 from qa round 50 (her answers), plus the calls the spec left 
 - **Not in this slice:** no ingest UI, no admin HTTP routes (the CLI is the admin surface), no per-token
   rate limit beyond the body limits (S12b's Worker carries rate limits), no un-delete for
   `deleted: true` items (they are stored as notes carrying the flag).
+
+## D123 — The phone capture sheet hangs from the top
+
+Settled 2026-12-29 from her report (qa round 51): after D120 the sheet rose to the top, then dropped behind
+the keyboard where she could not see it.
+
+- **Likely cause.** D120 placed the sheet from the keyboard height, first guessed, then measured. A reading
+  that reports no keyboard takes the guess away after 450 ms and sets the sheet on the bottom of the screen.
+  This fits what she saw; it has not been reproduced on iOS itself.
+- **Position needs no measurement.** At `max-width: 760px` the sheet is fixed 8px under the top safe area and
+  slides in a short way from above. This replaces D120's bottom anchor, `--keyboard-inset`,
+  `--keyboard-motion`, the pre-lift and the grab handle.
+- **Height still uses one.** `--visual-height` caps the sheet. While anything in it has focus it is also capped
+  at 46dvh, so an unreported keyboard cannot cover it; Save is sticky at the foot and the rest of the body
+  scrolls. The header is tightened so Close fits a 390px screen.
+- **D120 otherwise stands:** focus passes `preventScroll`, and there is no `interactive-widget`.

@@ -1040,3 +1040,13 @@ response shape, how `{title, body, metadata?}` becomes a file, and slug collisio
   its own repo, worked in a worktree.
 
 → D122.
+
+## Round 51 — 2026-12-29 — the capture sheet drops behind the keyboard
+
+Reported from her phone, with a screenshot:
+
+> "Issue with our recent work making the keyboard and ui agree. Now, when I open the quick capture method,
+> it'll snap up to the top like it should but then it'll snap below the keyboard and I can no longer see it
+> at all"
+
+→ D123. The phone sheet hangs from the top and no longer positions itself from the keyboard's height.

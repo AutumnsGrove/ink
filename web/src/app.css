@@ -35,10 +35,8 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 
-  /* The phone keyboard's geometry, published by trackViewport() (D120). */
-  --keyboard-inset: 0px;
+  /* The height left above the phone keyboard, published by trackViewport() (D120, D123). */
   --visual-height: 100dvh;
-  --keyboard-motion: 120ms;
 }
 
 * {
@@ -936,9 +934,9 @@ pre.mermaid {
     translate: 100% 0;
   }
 }
-@keyframes from-below {
+@keyframes from-above {
   from {
-    translate: 0 100%;
+    translate: 0 -16px;
   }
 }
 .panel-head {
@@ -1331,41 +1329,6 @@ pre.mermaid {
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
   overflow: hidden;
 }
-@media (max-width: 760px) {
-  .capture-sheet {
-    position: fixed;
-    top: auto;
-    /* Sit on the software keyboard instead of under it (D120); 0 when the keyboard is closed. */
-    bottom: var(--keyboard-inset);
-    left: 0;
-    right: 0;
-    transform: none;
-    width: auto;
-    max-height: min(88dvh, calc(var(--visual-height) - max(12px, var(--safe-top))));
-    border-radius: 20px 20px 0 0;
-    border-bottom: 0;
-    /* The home-indicator inset is below the keyboard when the keyboard is open, so drop it then. */
-    padding-bottom: calc(var(--safe-bottom) - min(var(--safe-bottom), var(--keyboard-inset)));
-    padding-left: var(--safe-left);
-    padding-right: var(--safe-right);
-    animation: from-below 200ms ease-out;
-    transition: bottom var(--keyboard-motion) ease-out;
-  }
-}
-.grab {
-  display: none;
-}
-@media (max-width: 760px) {
-  .grab {
-    display: block;
-    flex: none;
-    width: 36px;
-    height: 4px;
-    margin: 8px auto 0;
-    border-radius: 2px;
-    background: var(--rule-strong);
-  }
-}
 .capture-head {
   display: flex;
   align-items: center;
@@ -1404,6 +1367,54 @@ pre.mermaid {
 }
 .capseg {
   margin-right: 4px;
+}
+@media (max-width: 760px) {
+  .capture-sheet {
+    position: fixed;
+    /* Hang from the top (D123): iOS does not reliably say where its keyboard is, so the sheet never
+       depends on that to stay in view. */
+    top: calc(var(--safe-top) + 8px);
+    left: 0;
+    right: 0;
+    transform: none;
+    width: auto;
+    max-height: calc(min(100dvh, var(--visual-height)) - var(--safe-top) - 16px);
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
+    animation: from-above 200ms ease-out;
+  }
+  /* A focused field means a keyboard may be up whether or not it was reported: stay in the top half. */
+  .capture-sheet:focus-within {
+    max-height: calc(min(46dvh, var(--visual-height) - var(--safe-top) - 16px));
+  }
+  .capture-sheet:focus-within textarea {
+    min-height: 80px;
+  }
+  /* Save stays in reach however short the sheet is; the rest scrolls behind it. */
+  .capture-sheet .capture-actions {
+    position: sticky;
+    bottom: -16px;
+    margin: 0 -16px -16px;
+    padding: 8px 16px 12px;
+    background: var(--raised);
+  }
+  .capture-sheet .capture-hint {
+    display: none;
+  }
+  /* Three destinations and Close have to fit a 390px phone on one line. */
+  .capture-sheet .capture-head {
+    gap: 6px;
+    padding-left: 12px;
+    padding-right: 8px;
+  }
+  .capture-sheet .seg button {
+    gap: 4px;
+    padding: 4px;
+    white-space: nowrap;
+  }
+  .capture-sheet .capseg {
+    margin-right: 0;
+  }
 }
 .capture-body {
   display: grid;
