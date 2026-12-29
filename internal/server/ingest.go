@@ -61,25 +61,13 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The D41 merge base (the service's own last write to the path) and the live head are both read inside
+	// ApplyLocalComputed's write transaction, so two overlapping re-sends can never decide against a stale
+	// base: base, head and the composed write share one snapshot.
 	device := "ingest:" + service
-	// A D41 re-send merges against the service's own last write. Versions are immutable, so reading the
-	// base outside the transaction is safe; the live head is read inside it by ApplyLocalComputed.
-	base := ""
-	if plan.Mode == ingest.Sections {
-		last, found, baseErr := s.data.IngestBase(r.Context(), plan.Path, device)
-		if baseErr != nil {
-			s.log.Warn("ingest: base lookup failed", "reason", "store")
-			writeError(w, http.StatusInternalServerError, "internal", "internal error")
-			return
-		}
-		if found {
-			base = last
-		}
-	}
-
 	composed := ""
 	outcome, hash, err := s.eng.ApplyLocalComputed(r.Context(), device, plan.Path, func(head sync.LocalHead) (string, error) {
-		content, composeErr := plan.Compose(head.Content, base, head.Exists)
+		content, composeErr := plan.Compose(head.Content, head.Base, head.Exists)
 		if composeErr != nil {
 			return "", composeErr
 		}

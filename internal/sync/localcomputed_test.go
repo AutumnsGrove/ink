@@ -110,3 +110,52 @@ func TestApplyLocalComputedOutcomes(t *testing.T) {
 		t.Errorf("bad path error = %v, want ErrInvalid", err)
 	}
 }
+
+// The D41 merge base is the newest version the same device wrote, read inside the same write transaction
+// as the head so a concurrent same-service re-send can never decide against a stale base.
+func TestApplyLocalComputedReadsTheBaseInsideTheTransaction(t *testing.T) {
+	st := &trackingStore{MemStore: NewMemStore("epoch")}
+	eng := New(st)
+	ctx := context.Background()
+	path := "Literature/Glimmer/the-hobbit.md"
+
+	if _, _, err := eng.ApplyLocalComputed(ctx, "ingest:glimmer", path, func(LocalHead) (string, error) {
+		return "v1\n", nil
+	}); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	// she edits the note afterwards: the head moves on, the service's own base does not
+	if err := eng.ApplyLocal(ctx, "her-device", path, []byte("v1\nplus her words\n"), true); err != nil {
+		t.Fatalf("her edit: %v", err)
+	}
+	var head LocalHead
+	inside := false
+	if _, _, err := eng.ApplyLocalComputed(ctx, "ingest:glimmer", path, func(h LocalHead) (string, error) {
+		head = h
+		inside = st.inUpdate
+		return "v2\n", nil
+	}); err != nil {
+		t.Fatalf("re-send: %v", err)
+	}
+	if !head.Exists || head.Content != "v1\nplus her words\n" {
+		t.Errorf("head = %+v, want the live content", head)
+	}
+	if !head.HasBase || head.Base != "v1\n" {
+		t.Errorf("base = (%q, %v), want this device's last version", head.Base, head.HasBase)
+	}
+	if !inside {
+		t.Errorf("the base was read outside the write transaction")
+	}
+
+	// a device that never wrote the path has no base at all
+	var other LocalHead
+	if _, _, err := eng.ApplyLocalComputed(ctx, "ingest:harbor", path, func(h LocalHead) (string, error) {
+		other = h
+		return "other\n", nil
+	}); err != nil {
+		t.Fatalf("other device: %v", err)
+	}
+	if other.HasBase || other.Base != "" {
+		t.Errorf("a device with no history saw a base: %+v", other)
+	}
+}

@@ -216,6 +216,9 @@ type Tx interface {
 	// FileFold returns the live file whose case-folded path equals fold, or nil (D62, G16).
 	FileFold(ctx context.Context, fold string) (*File, error)
 	NoteContent(ctx context.Context, hash string) (string, error)
+	// LastContentByDevice returns the content of the newest version of path attributed to device, or
+	// ("", false, nil) when that device has never written the path: the ingest door's merge base (D121).
+	LastContentByDevice(ctx context.Context, path, device string) (string, bool, error)
 	Blob(ctx context.Context, hash string) (Blob, error)
 	Mutation(ctx context.Context, device string, id int64) (*Result, error)
 	LastMutationID(ctx context.Context, device string) (int64, error)

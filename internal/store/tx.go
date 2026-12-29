@@ -101,6 +101,25 @@ func (t *txn) FileFold(ctx context.Context, fold string) (*sync.File, error) {
 	return f, nil
 }
 
+// LastContentByDevice returns the content of the newest version of path attributed to device, or
+// ("", false, nil) when that device has never written the path (the ingest door's merge base, D121).
+func (t *txn) LastContentByDevice(ctx context.Context, path, device string) (string, bool, error) {
+	var bytes []byte
+	err := t.tx.QueryRowContext(ctx, `
+		SELECT c.bytes FROM versions v
+		JOIN files f ON f.id = v.file_id
+		JOIN note_contents c ON c.hash = v.hash
+		WHERE f.path = ? AND v.device = ?
+		ORDER BY v.id DESC LIMIT 1`, path, device).Scan(&bytes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("store: last content by device: %w", err)
+	}
+	return string(bytes), true, nil
+}
+
 func (t *txn) NoteContent(ctx context.Context, hash string) (string, error) {
 	var bytes []byte
 	err := t.tx.QueryRowContext(ctx, `SELECT bytes FROM note_contents WHERE hash = ?`, hash).Scan(&bytes)

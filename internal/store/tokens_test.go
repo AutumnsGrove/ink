@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AutumnsGrove/ink/internal/sync"
 )
 
 // Token tests: mint/rotate/revoke/list and the authenticate boundary (happy, bad, sad), plus the storage
@@ -176,5 +178,44 @@ func TestIngestTokenLastSeenTouchesAtMostEveryFiveMinutes(t *testing.T) {
 	}
 	if got := seen(); got != c.t.UnixMilli() {
 		t.Errorf("last_seen_at = %d, want %d after the window", got, c.t.UnixMilli())
+	}
+}
+
+func TestLastContentByDevice(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	eng, _ := newTestEngine(s)
+	const path = "Literature/Glimmer/the-hobbit.md"
+	// glimmer writes twice (a tombstone cycle too), her device writes between and after
+	if err := eng.ApplyLocal(ctx, "ingest:glimmer", path, []byte("v1\n"), true); err != nil {
+		t.Fatalf("write v1: %v", err)
+	}
+	if err := eng.ApplyLocal(ctx, "her-device", path, []byte("v1 plus hers\n"), true); err != nil {
+		t.Fatalf("her write: %v", err)
+	}
+	if err := eng.ApplyLocal(ctx, "ingest:glimmer", path, []byte("v2\n"), true); err != nil {
+		t.Fatalf("write v2: %v", err)
+	}
+	if err := eng.ApplyLocal(ctx, "her-device", path, []byte("v2 plus hers\n"), true); err != nil {
+		t.Fatalf("her second write: %v", err)
+	}
+	if err := s.View(ctx, func(tx sync.Tx) error {
+		base, ok, err := tx.LastContentByDevice(ctx, path, "ingest:glimmer")
+		if err != nil {
+			return err
+		}
+		if !ok || base != "v2\n" {
+			t.Errorf("glimmer base = (%q, %v), want its newest version", base, ok)
+		}
+		// a device that never wrote it, and a path with no history, have no base
+		if none, found, err := tx.LastContentByDevice(ctx, path, "ingest:harbor"); err != nil || found || none != "" {
+			t.Errorf("harbor base = (%q, %v, %v), want none", none, found, err)
+		}
+		if none, found, err := tx.LastContentByDevice(ctx, "Inbox/none.md", "ingest:glimmer"); err != nil || found || none != "" {
+			t.Errorf("unknown path base = (%q, %v, %v), want none", none, found, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("view: %v", err)
 	}
 }
