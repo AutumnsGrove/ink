@@ -2,7 +2,6 @@
   import { CalendarDays, Ellipsis, Notebook, Plus, Search } from '@lucide/svelte';
 
   import type { InkSession, ScreenName } from '../app/session.svelte';
-  import { preLiftForKeyboard } from '../app/viewport';
   import { dotClass } from './dots';
 
   let { session }: { session: InkSession } = $props();
@@ -13,7 +12,6 @@
   function pressPlus(): void {
     releasePlus();
     held = false;
-    preLiftForKeyboard();
     holdTimer = setTimeout(() => {
       holdTimer = null;
       held = true;

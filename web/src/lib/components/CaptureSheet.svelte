@@ -10,7 +10,6 @@
   import { folderOf } from '../app/paths';
   import { applyTrigger, formatText, triggerInText, type TextCommand } from '../app/textedit';
   import { imageMediaType, MAX_ATTACHMENT_BYTES } from '../app/attachmentName';
-  import { preLiftForKeyboard, releasePreLift } from '../app/viewport';
   import type { LinkTrigger, PickerOption } from '../app/wiki';
   import { dismissal, swipeable } from '../gesture/touch';
   import CommandList from './CommandList.svelte';
@@ -398,7 +397,7 @@
     });
   });
 
-  /** Focus without asking iOS to scroll the page (D120); the sheet itself sits above the keyboard. */
+  /** Focus without asking iOS to scroll the page (D120); the sheet is already in view (D122). */
   function focusBox(): void {
     textareaEl?.focus({ preventScroll: true });
   }
@@ -411,7 +410,6 @@
   onDestroy(() => {
     session.captureDraftDirty = false;
     clearPickerTimer();
-    releasePreLift();
     for (const p of photos) URL.revokeObjectURL(p.url);
     opener?.focus({ preventScroll: true });
   });
@@ -613,7 +611,6 @@
   bind:this={sheetEl}
   use:swipeable={swipeDown}
 >
-  <div class="grab" aria-hidden="true"></div>
   <header class="capture-head">
     <h2>Capture</h2>
     <div class="seg capseg" role="group" aria-label="Where it goes">
@@ -645,7 +642,6 @@
         autocomplete="off"
         bind:value={title}
         onfocus={() => closePicker()}
-        onpointerdown={() => preLiftForKeyboard()}
       />
     {/if}
     <textarea
@@ -658,8 +654,7 @@
       onkeydown={onTextKeydown}
       oninput={() => syncPicker()}
       onkeyup={() => syncPicker()}
-      onclick={() => syncPicker()}
-      onpointerdown={() => preLiftForKeyboard()}></textarea>
+      onclick={() => syncPicker()}></textarea>
 
     {#if pickerVisible && pickerTrigger}
       <LinkPicker

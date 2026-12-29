@@ -1016,3 +1016,13 @@ Reported from her phone:
 → D120. The sheet was anchored to a full-height layout viewport while iOS shrank only the visual viewport
 and panned the page to reveal the focused field. It now tracks the visual viewport, sits on top of the
 keyboard, and pre-lifts without a focus scroll.
+
+## Round 50 — 2026-12-29 — the capture sheet drops behind the keyboard
+
+Reported from her phone, with a screenshot:
+
+> "Issue with our recent work making the keyboard and ui agree. Now, when I open the quick capture method,
+> it'll snap up to the top like it should but then it'll snap below the keyboard and I can no longer see it
+> at all"
+
+→ D122. The phone sheet hangs from the top and no longer positions itself from the keyboard's height.

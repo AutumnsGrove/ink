@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { InkSession } from '../app/session.svelte';
-import { releasePreLift } from '../app/viewport';
 import CaptureSheet from './CaptureSheet.svelte';
 
 function stubSession(overrides: Record<string, unknown> = {}): InkSession {
@@ -74,10 +73,6 @@ beforeAll(() => {
 });
 
 afterEach(() => {
-  releasePreLift();
-  document.documentElement.style.removeProperty('--keyboard-inset');
-  document.documentElement.style.removeProperty('--visual-height');
-  document.documentElement.style.removeProperty('--keyboard-motion');
   vi.restoreAllMocks();
 });
 
@@ -93,34 +88,6 @@ describe('CaptureSheet phone keyboard (D120)', () => {
     const focus = vi.spyOn(HTMLTextAreaElement.prototype, 'focus');
     await fireEvent.click(screen.getByRole('button', { name: 'Fleeting' }));
     await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
-  });
-
-  it('pre-lifts the sheet on a phone touch before a field takes focus', async () => {
-    const width = Object.getOwnPropertyDescriptor(window, 'innerWidth');
-    const height = Object.getOwnPropertyDescriptor(window, 'innerHeight');
-    const media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: (query: string) => ({
-        matches: query === '(max-width: 760px)' || query === '(pointer: coarse)',
-      }),
-    });
-    try {
-      mount();
-      const box = screen.getByRole('textbox', {
-        name: 'What do you want to capture?',
-      });
-      await fireEvent.pointerDown(box);
-      const inset = parseFloat(document.documentElement.style.getPropertyValue('--keyboard-inset'));
-      expect(inset).toBeGreaterThan(200);
-      expect(document.documentElement.style.getPropertyValue('--keyboard-motion')).toBe('0ms');
-    } finally {
-      if (width) Object.defineProperty(window, 'innerWidth', width);
-      if (height) Object.defineProperty(window, 'innerHeight', height);
-      if (media) Object.defineProperty(window, 'matchMedia', media);
-    }
   });
 });
 

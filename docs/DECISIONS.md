@@ -2451,3 +2451,19 @@ to the top of the screen and then crush down when the keyboard appeared.
   `ci.yml`. macOS runners are the expensive kind. With no usable base the job runs.
 - **A job, not a workflow filter.** `ci` still succeeds when `mac` is skipped, so `docker-publish` is
   unaffected.
+
+## D122 — The phone capture sheet hangs from the top
+
+Settled 2026-12-29 from her report (qa round 50): after D120 the sheet rose to the top, then dropped behind
+the keyboard where she could not see it.
+
+- **Likely cause.** D120 placed the sheet from the keyboard height, first guessed, then measured. A reading
+  that reports no keyboard takes the guess away after 450 ms and sets the sheet on the bottom of the screen.
+  This fits what she saw; it has not been reproduced on iOS itself.
+- **Position needs no measurement.** At `max-width: 760px` the sheet is fixed 8px under the top safe area and
+  slides in a short way from above. This replaces D120's bottom anchor, `--keyboard-inset`,
+  `--keyboard-motion`, the pre-lift and the grab handle.
+- **Height still uses one.** `--visual-height` caps the sheet. While anything in it has focus it is also capped
+  at 46dvh, so an unreported keyboard cannot cover it; Save is sticky at the foot and the rest of the body
+  scrolls. The header is tightened so Close fits a 390px screen.
+- **D120 otherwise stands:** focus passes `preventScroll`, and there is no `interactive-widget`.

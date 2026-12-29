@@ -224,7 +224,7 @@ test.describe('the phone (S8b)', () => {
     expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(tabbarBox!.y + 0.5);
   });
 
-  test('the capture sheet sits on top of the software keyboard and stays inside the visual viewport', async ({
+  test('the capture sheet hangs from the top and clears the keyboard even when none is reported', async ({
     page,
   }) => {
     test.skip(!isPhone(page), 'phone layout only');
@@ -232,26 +232,36 @@ test.describe('the phone (S8b)', () => {
     const sheet = page.getByRole('dialog', { name: 'Quick capture' });
     await expect(sheet).toBeVisible();
     const viewportHeight = page.viewportSize()?.height ?? 0;
-    await page.evaluate(() => {
-      const root = document.documentElement.style;
-      root.setProperty('--keyboard-inset', '300px');
-      root.setProperty('--visual-height', '364px');
-    });
-    // The sheet's bottom settles on the keyboard instead of running underneath it.
+    await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '47px'));
+    await sheet.getByRole('textbox', { name: 'What do you want to capture?' }).focus();
+    // The visual viewport still reads full height: iOS does not always report its keyboard (D122).
+    await expect.poll(async () => (await sheet.boundingBox())?.y).toBeCloseTo(55, 0);
+    const box = await sheet.boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewportHeight * 0.56);
+    // Save stays above the keyboard without scrolling, and Close stays on the screen.
+    const save = await sheet.getByRole('button', { name: 'Save' }).boundingBox();
+    expect(save!.y + save!.height).toBeLessThanOrEqual(box!.y + box!.height);
+    const close = await sheet.getByRole('button', { name: 'Close' }).boundingBox();
+    expect(close!.x + close!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  });
+
+  test('the capture sheet shrinks to a reported visual viewport', async ({ page }) => {
+    test.skip(!isPhone(page), 'phone layout only');
+    await page.goto('/');
+    const sheet = page.getByRole('dialog', { name: 'Quick capture' });
+    await expect(sheet).toBeVisible();
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty('--visual-height', '300px'),
+    );
     await expect
       .poll(async () => {
         const box = await sheet.boundingBox();
-        return box ? Math.abs(box.y + box.height - (viewportHeight - 300)) : 999;
+        return box ? box.y + box.height : 999;
       })
-      .toBeLessThanOrEqual(1);
-    const box = await sheet.boundingBox();
-    expect(box).not.toBeNull();
-    // Its top stays inside the visual viewport above the keyboard.
-    expect(box!.y).toBeGreaterThanOrEqual(0);
-    expect(box!.height).toBeLessThanOrEqual(364);
+      .toBeLessThanOrEqual(300);
   });
 
-  test('the capture sheet and toast clear the bottom inset, and inputs do not trigger iOS zoom', async ({
+  test('the capture sheet and toast clear the safe areas, and inputs do not trigger iOS zoom', async ({
     page,
   }) => {
     test.skip(!isPhone(page), 'phone layout only');
@@ -263,10 +273,7 @@ test.describe('the phone (S8b)', () => {
       root.setProperty('--safe-top', '47px');
       root.setProperty('--safe-bottom', '34px');
     });
-    const sheetPadBottom = await sheet.evaluate((el) =>
-      parseFloat(getComputedStyle(el).paddingBottom),
-    );
-    expect(sheetPadBottom).toBeGreaterThanOrEqual(34 - 0.5);
+    await expect.poll(async () => (await sheet.boundingBox())?.y).toBeGreaterThanOrEqual(47);
 
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
