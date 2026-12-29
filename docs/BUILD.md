@@ -917,7 +917,14 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   PLAN updates; the Glimmer exporter lives in Glimmer's repo. Follow-up from review: migration
   `0005_ingest_base` keeps the D41 merge base per section (`sync.Tx.IngestBase`/`SaveIngestBase`, saved in
   the same transaction as the note) so her edit in an unmentioned section stays out of the base, and the
-  composed note is capped at `sync.MaxNoteBytes` (`413 note_too_large`).
+  composed note is capped at `sync.MaxNoteBytes` (`413 note_too_large`). **Deployed 2026-12-29
+  (`r399.20005f4`, digest `53a77303e99b…`, watcher result ok, `/healthz` ok, doctor all checks passed,
+  schema 5, memory 20.8 MiB)**: a `glimmer` token minted and rotated on the box into `~/Glimmer/.env`, a
+  live curl from the potato landed a synthetic note on the sync cursor (`401` on a bad token) and it was
+  deleted again (`seq 2672`), and Glimmer's exporter (r481.f8e2ea7) rendered its real library from a
+  snapshot (6 notes, 0 malformed, 1 with highlights) and pushed it (`glimmer export -push`): 6 notes
+  created under `Literature/Glimmer/` attributed `ingest:glimmer`, a second and third run 6 `unchanged`
+  with `head_seq` still.
 
 ### S12b — Capture door
 
