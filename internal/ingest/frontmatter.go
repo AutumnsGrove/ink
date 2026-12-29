@@ -26,14 +26,6 @@ var d41Order = []string{
 	"deleted", "export_version",
 }
 
-var d41Index = func() map[string]int {
-	m := make(map[string]int, len(d41Order))
-	for i, k := range d41Order {
-		m[k] = i
-	}
-	return m
-}()
-
 // frontmatterKeys renders a payload's frontmatter in its mode's order: EXPORT.md's fixed order then
 // extras sorted for a D41 path, title then metadata keys sorted for a services/ path.
 func frontmatterKeys(mode Mode, service string, p Payload) ([]KV, error) {
