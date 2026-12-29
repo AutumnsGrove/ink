@@ -42,4 +42,9 @@ test('the ask card fits the screen with a long model id and a long source path',
   await box.press('Enter');
   await expect(page.getByRole('article', { name: 'Answer' })).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+  // Fitting is not enough: neither half of the source row may be squeezed out of sight.
+  for (const part of ['.source-title', '.source-path']) {
+    const size = await page.locator(part).boundingBox();
+    expect(size?.width ?? 0, part).toBeGreaterThan(60);
+  }
 });

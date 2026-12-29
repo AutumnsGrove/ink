@@ -2719,7 +2719,6 @@ mark {
   color: var(--accent);
 }
 .source-path {
-  flex: 1;
   min-width: 0;
   color: var(--ink-faint);
   font-size: 11.5px;
