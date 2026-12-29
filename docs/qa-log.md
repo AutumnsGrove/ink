@@ -1016,3 +1016,27 @@ Reported from her phone:
 → D120. The sheet was anchored to a full-height layout viewport while iOS shrank only the visual viewport
 and panned the page to reveal the focused field. It now tracks the visual viewport, sits on top of the
 keyboard, and pre-lifts without a focus scroll.
+
+## Round 50 — 2026-12-29 — the S12 gate (the ingest API)
+
+Presented the S12 plan review (the tree vs. the spec): the `/api/ingest` guard and `TestIngestGuards`
+exist and expect 405 because no handler is registered; the single write path (`sync.Engine.ApplyLocal`)
+already attributes writes to a device and `versions.device` already names `ingest:<service>`; there is no
+token storage, no slug/frontmatter/section code, no integration docs and no homelab boundary. Gaps the
+spec left open: §4 "writes/overwrites" vs. D41 managed sections, which folders a service owns, the
+response shape, how `{title, body, metadata?}` becomes a file, and slug collisions. Asked via qna:
+
+- **Token storage and rotation:** "look at how harbor does tokens. i wanna do it like that.
+  projects/harbor" — hashed tokens in SQLite, minted/rotated/revoked one service at a time, plaintext
+  shown once.
+- **Which service first, and order:** "Glimmer, then Harbor".
+- **Overwrite rule and path ownership:** "Two modes by folder" — `services/<service>/` is the service's
+  whole-file note; EXPORT.md folders (`Literature/<App>/`, `Saved/<kind-slug>/`) use D41 frontmatter and
+  marked sections, and her edit inside a marked section is a conflict; a token may write only its own
+  folders (never `_ink/`).
+- **The boundary paragraph in `homelab/docs/ink.md`:** "Write it with this PR" — she reads it before any
+  app is wired to send.
+- **How far to go outside the ink repo:** "Also adapt the exporter" — Glimmer's exporter is adapted in
+  its own repo, worked in a worktree.
+
+→ D121.
