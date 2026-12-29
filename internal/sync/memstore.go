@@ -181,6 +181,26 @@ func (t *memTx) NoteContent(_ context.Context, hash string) (string, error) {
 	return c, nil
 }
 
+// LastContentByDevice returns the content of the newest version of path attributed to device, mirroring
+// the SQLite store's query (D121).
+func (t *memTx) LastContentByDevice(_ context.Context, path, device string) (string, bool, error) {
+	f, ok := t.data.files[path]
+	if !ok {
+		return "", false, nil
+	}
+	for i := len(t.data.versions) - 1; i >= 0; i-- {
+		v := t.data.versions[i]
+		if v.FileID == f.ID && v.Device == device {
+			content, found := t.data.contents[v.Hash]
+			if !found {
+				return "", false, nil
+			}
+			return content, true, nil
+		}
+	}
+	return "", false, nil
+}
+
 func (t *memTx) Blob(_ context.Context, hash string) (Blob, error) {
 	b, ok := t.data.blobs[hash]
 	if !ok {

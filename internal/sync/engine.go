@@ -1011,10 +1011,13 @@ func (e *Engine) applyLocalInTx(ctx context.Context, tx Tx, device, path string,
 }
 
 // LocalHead is what a computed local write sees of the live note it is about to change: whether the note
-// exists and its head content.
+// exists, its head content, and the content of the newest version the same device wrote (the merge base,
+// read inside the same write transaction so a concurrent re-send can never decide against a stale base).
 type LocalHead struct {
 	Exists  bool
 	Content string
+	Base    string
+	HasBase bool
 }
 
 // LocalOutcome names what a computed local write did (S12 ingest, D121).
@@ -1054,6 +1057,11 @@ func (e *Engine) ApplyLocalComputed(ctx context.Context, device, path string, co
 			}
 			head = LocalHead{Exists: true, Content: content}
 		}
+		base, hasBase, baseErr := tx.LastContentByDevice(ctx, path, device)
+		if baseErr != nil {
+			return baseErr
+		}
+		head.Base, head.HasBase = base, hasBase
 		content, err := compute(head)
 		if err != nil {
 			return err
