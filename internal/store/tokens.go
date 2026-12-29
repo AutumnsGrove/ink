@@ -186,3 +186,24 @@ func (s *Store) AuthenticateIngestToken(ctx context.Context, presented string) (
 func isUniqueViolation(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint")
 }
+
+// IngestBase returns the content of the newest version of path written by device (the ingest service's
+// own last write to that note), or ("", false, nil) when it has never written it. It is the three-way
+// base for a D41 re-send: comparing the head's marked sections against it tells a re-send from her own
+// edit (D121).
+func (s *Store) IngestBase(ctx context.Context, path, device string) (string, bool, error) {
+	var bytes []byte
+	err := s.readers.QueryRowContext(ctx, `
+		SELECT c.bytes FROM versions v
+		JOIN files f ON f.id = v.file_id
+		JOIN note_contents c ON c.hash = v.hash
+		WHERE f.path = ? AND v.device = ?
+		ORDER BY v.id DESC LIMIT 1`, path, device).Scan(&bytes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("store: ingest base: %w", err)
+	}
+	return string(bytes), true, nil
+}

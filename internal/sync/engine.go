@@ -1009,3 +1009,68 @@ func (e *Engine) applyLocalInTx(ctx context.Context, tx Tx, device, path string,
 	_, err = e.acceptNote(ctx, tx, device, ts, op, text, kind, parent, coalesce)
 	return err
 }
+
+// LocalHead is what a computed local write sees of the live note it is about to change: whether the note
+// exists and its head content.
+type LocalHead struct {
+	Exists  bool
+	Content string
+}
+
+// LocalOutcome names what a computed local write did (S12 ingest, D121).
+type LocalOutcome string
+
+const (
+	// LocalCreated means there was no live note and one was written.
+	LocalCreated LocalOutcome = "created"
+	// LocalUpdated means a live note's bytes changed and a new version and log row were minted.
+	LocalUpdated LocalOutcome = "updated"
+	// LocalUnchanged means the computed bytes equal the head: nothing was versioned or logged.
+	LocalUnchanged LocalOutcome = "unchanged"
+)
+
+// ApplyLocalComputed writes one server-side note through the same write path as every other local write
+// (one version and one log row attributed to device, on the sync cursor), computing the full file bytes
+// from the live head inside the store's write transaction: a device's push can never slip between the
+// read and the write, so a merge that decided the head was unchanged cannot overwrite a concurrent edit.
+// An error from compute aborts the write and leaves the note untouched.
+func (e *Engine) ApplyLocalComputed(ctx context.Context, device, path string, compute func(LocalHead) (string, error)) (LocalOutcome, string, error) {
+	path = vault.Normalize(path)
+	if p := PathProblem(path, true); p != "" {
+		return "", "", wrapInvalid(p)
+	}
+	var outcome LocalOutcome
+	var hash string
+	err := e.store.Update(ctx, func(tx Tx) error {
+		cur, err := tx.File(ctx, path)
+		if err != nil {
+			return err
+		}
+		var head LocalHead
+		if cur != nil && !cur.Deleted {
+			content, contentErr := tx.NoteContent(ctx, cur.HeadHash)
+			if contentErr != nil {
+				return contentErr
+			}
+			head = LocalHead{Exists: true, Content: content}
+		}
+		content, err := compute(head)
+		if err != nil {
+			return err
+		}
+		hash = Hash(content)
+		switch {
+		case cur == nil || cur.Deleted:
+			outcome = LocalCreated
+		case cur.HeadHash == hash:
+			outcome = LocalUnchanged
+		default:
+			outcome = LocalUpdated
+		}
+		return e.applyLocalInTx(ctx, tx, device, path, []byte(content), true)
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return outcome, hash, nil
+}
