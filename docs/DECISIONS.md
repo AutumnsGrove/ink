@@ -2443,3 +2443,11 @@ to the top of the screen and then crush down when the keyboard appeared.
   readings), the estimate bounds, the tracker's published variables and pre-lift settling; CaptureSheet
   unit tests pin `preventScroll` focus and pointerdown pre-lift; `web/e2e/phone.spec.ts` pins the sheet
   sitting on the keyboard and staying inside the visual viewport.
+
+## D121 — The mac CI job runs only when the mac build can change
+
+- **Path gate.** A `changes` job diffs the change against its base and `mac` runs only when it touches
+  `mac/`, `cmd/inkagent`, the internal packages the agent imports, `go.mod`, `go.sum`, the app icon or
+  `ci.yml`. macOS runners are the expensive kind. With no usable base the job runs.
+- **A job, not a workflow filter.** `ci` still succeeds when `mac` is skipped, so `docker-publish` is
+  unaffected.

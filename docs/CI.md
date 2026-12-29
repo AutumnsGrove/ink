@@ -15,7 +15,8 @@ One `ci.yml` on push to `main` and every PR, path-filtered, `concurrency` cancel
 | `nocgo` | fail if any dependency has cgo files |
 | `drift` | regenerate contracts/generated code, fail on a diff |
 | `web` | frozen install, `svelte-check`, ESLint, Prettier, Vitest, build with size budgets |
-| `mac` | on `macos-latest`: Swift Testing checks for `mac/InkyLetters` (`test.sh`), build and bundle checks for the desktop app, and the `mac/InkySync` menu-bar build |
+| `mac` | on `macos-latest`: Swift Testing checks for `mac/InkyLetters` (`test.sh`), build and bundle checks for the desktop app, and the `mac/InkySync` menu-bar build; skipped unless the change touches something it builds |
+| `changes` | decides whether `mac` runs, from the paths the change touches |
 | `e2e` | Playwright (WebKit + Chromium) against the real binary and the fake world, axe everywhere |
 | `guard` | gitleaks, embed placeholder, no committed build output, no live provider reachable, every fuzz target has seeds, every import in `STACK.md` |
 | `coverage` | per-package statement floors (`cmd/covercheck` / `internal/covercheck`) |
@@ -33,8 +34,9 @@ and WebKit, runs `playwright test` against the real binary; the web size budget 
 editor bundle), and `drift` arrives when there is generated code. The `mac` job arrives with the desktop
 side track: it runs on a hosted macOS runner (full Xcode), runs `mac/InkyLetters/test.sh` and
 `mac/InkyLetters/build.sh`, checks the built `.app` bundle (binary, `AppIcon.icns`, `menubar.svg`,
-Info.plist), and builds `mac/InkySync` with the Go agent. macOS minutes are the expensive kind; it runs on
-every non-docs code PR and the package is small enough to stay fast.
+Info.plist), and builds `mac/InkySync` with the Go agent. macOS minutes are the expensive kind, so the `changes` job runs
+it only when `mac/`, `cmd/inkagent`, `internal/{agent,sync,vault}`, `go.mod`, `go.sum`,
+`web/static/app-icon.svg` or `ci.yml` changed. A new internal import in `cmd/inkagent` belongs in that list.
 
 `.github/pi-review.json` is written by `/pi-review install` with the current schema defaults (the same
 shape `pixelsort-go` started from; `paths.exclude` is the only per-repo knob today), and the workflow is
