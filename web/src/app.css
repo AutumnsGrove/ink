@@ -38,6 +38,7 @@
   /* The phone keyboard's geometry, published by trackViewport() (D120). */
   --keyboard-inset: 0px;
   --visual-height: 100dvh;
+  --keyboard-motion: 120ms;
 }
 
 * {
@@ -1348,7 +1349,7 @@ pre.mermaid {
     padding-left: var(--safe-left);
     padding-right: var(--safe-right);
     animation: from-below 200ms ease-out;
-    transition: bottom 120ms ease-out;
+    transition: bottom var(--keyboard-motion) ease-out;
   }
 }
 .grab {

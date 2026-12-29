@@ -2433,7 +2433,10 @@ to the top of the screen and then crush down when the keyboard appeared.
   sheet is opened from the tab bar or a ready session, `preLiftForKeyboard()` moves the sheet above a
   remembered or estimated keyboard height before Safari's pre-focus visibility check runs; the real
   `visualViewport` reading replaces the estimate, or clears it after 450 ms if no keyboard comes. Cold-start
-  capture does not pre-lift because there is no user gesture to raise the keyboard.
+  capture does not pre-lift because there is no user gesture to raise the keyboard. The pre-lift is gated
+  on a coarse pointer as well as the width breakpoint, so a narrow desktop window with a mouse never
+  bounces, and it sets `--keyboard-motion: 0ms` so the sheet has actually moved before focus checks;
+  real keyboard resizes keep the 120 ms bottom transition.
 - **No `interactive-widget`.** The meta viewport is unchanged: WebKit ignores `resizes-content` before iOS
   27.3, and the 27.3 beta has an open bug (WebKit 332686) that makes the page slide and jump with it.
 - **Tests.** `web/src/lib/app/viewport.test.ts` covers the inset arithmetic (including pan, zoom and zero
