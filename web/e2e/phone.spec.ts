@@ -245,6 +245,27 @@ test.describe('the phone (S8b)', () => {
     expect(close!.x + close!.width).toBeLessThanOrEqual(box!.x + box!.width);
   });
 
+  test('the capture sheet slides in without fading, so its text is never low contrast', async ({
+    page,
+  }) => {
+    test.skip(!isPhone(page), 'phone layout only');
+    await page.goto('/');
+    const sheet = page.getByRole('dialog', { name: 'Quick capture' });
+    await expect(sheet).toBeVisible();
+    // Restart the entrance so its keyframes can be read however long ago the sheet opened.
+    const properties = await sheet.evaluate((el: HTMLElement) => {
+      el.style.animation = 'none';
+      void el.offsetHeight;
+      el.style.animation = '';
+      return el
+        .getAnimations()
+        .flatMap((a) => (a.effect as KeyframeEffect).getKeyframes())
+        .flatMap((frame) => Object.keys(frame));
+    });
+    expect(properties).toContain('translate');
+    expect(properties).not.toContain('opacity');
+  });
+
   test('the capture sheet shrinks to a reported visual viewport', async ({ page }) => {
     test.skip(!isPhone(page), 'phone layout only');
     await page.goto('/');

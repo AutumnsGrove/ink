@@ -937,7 +937,6 @@ pre.mermaid {
 @keyframes from-above {
   from {
     translate: 0 -16px;
-    opacity: 0;
   }
 }
 .panel-head {
