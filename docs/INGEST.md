@@ -1,6 +1,6 @@
 # Ingest: other apps writing into the notebook
 
-Status: built in S12 (D121, D14, D41, D49). One write-only door, `POST /api/ingest`, lets a homelab app
+Status: built in S12 (D122, D14, D41, D49). One write-only door, `POST /api/ingest`, lets a homelab app
 write notes into the vault through the server's single write path. Nothing else about the API changes for
 it: the app cannot read notes, list folders or touch anything it does not own.
 
@@ -31,7 +31,7 @@ Errors use the API's usual shape `{"error":{"code":"…","message":"…"}}`, wit
 ## Tokens
 
 Tokens are stored **hashed** (SHA-256 hex) in `ink.db`, one row per service, and are managed from the
-box with the CLI (Harbor's shape, D121). The plaintext is printed once at mint time and never stored,
+box with the CLI (Harbor's shape, D122). The plaintext is printed once at mint time and never stored,
 logged or returned; a dump of the database is a list of service names, not keys.
 
 ```bash

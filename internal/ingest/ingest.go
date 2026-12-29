@@ -1,4 +1,4 @@
-// Package ingest holds the rules of the S12 ingest door (D121): which services exist and which folders
+// Package ingest holds the rules of the S12 ingest door (D122): which services exist and which folders
 // each one owns, how a payload becomes a vault path, and how a re-send merges into a note (whole-file for
 // services/<service>/..., D41 marked sections for EXPORT.md folders). It is pure: no HTTP, no SQL, no
 // filesystem, so every rule is table-tested and both parsers (frontmatter, marked sections) are fuzzed.
@@ -18,7 +18,7 @@ import (
 	"github.com/AutumnsGrove/ink/internal/vault"
 )
 
-// The services the ingest door knows (D121). Each owns services/<service>/; an EXPORT.md app also owns
+// The services the ingest door knows (D122). Each owns services/<service>/; an EXPORT.md app also owns
 // its D41 folders. Anything else needs a decision entry before it can mint a token.
 const (
 	Glimmer   = "glimmer"
@@ -28,7 +28,7 @@ const (
 	Outpost   = "outpost"
 )
 
-// Limits from docs/BUILD.md §6 and D121.
+// Limits from docs/BUILD.md §6 and D122.
 const (
 	MaxTitleChars = 200
 	MaxBodyBytes  = 1 << 20

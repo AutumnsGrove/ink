@@ -1,6 +1,6 @@
 # The shared markdown export shape
 
-Status: proposed (D41); received by the notebook's ingest door since S12 (D121), Glimmer first then Harbor.
+Status: proposed (D41); received by the notebook's ingest door since S12 (D122), Glimmer first then Harbor.
 Every homelab app that wants its content in the notebook writes **markdown files in this shape**. Where an
 app already has an export (Harbor's `docs/export.md`), the app adapts once to this shape. The notebook's side
 of the contract — folder ownership, how the server composes the frontmatter and merges marked sections, and

@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// IngestToken is one service's ingest credential row (D121). It never carries the plaintext token or its
+// IngestToken is one service's ingest credential row (D122). It never carries the plaintext token or its
 // hash: the CLI prints the token once at mint time and the server only ever compares digests.
 type IngestToken struct {
 	Service    string

@@ -102,7 +102,7 @@ func (t *txn) FileFold(ctx context.Context, fold string) (*sync.File, error) {
 }
 
 // LastContentByDevice returns the content of the newest version of path attributed to device, or
-// ("", false, nil) when that device has never written the path (the ingest door's merge base, D121).
+// ("", false, nil) when that device has never written the path (the ingest door's merge base, D122).
 func (t *txn) LastContentByDevice(ctx context.Context, path, device string) (string, bool, error) {
 	var bytes []byte
 	err := t.tx.QueryRowContext(ctx, `
