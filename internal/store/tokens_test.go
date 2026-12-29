@@ -38,8 +38,8 @@ func TestIngestTokenMintAuthenticateRevoke(t *testing.T) {
 
 	// bad: a wrong or empty token is simply not recognised
 	for _, bad := range []string{"", token + "x", "not-a-token", strings.Repeat("a", 43)} {
-		if svc, ok, authErr := s.AuthenticateIngestToken(ctx, bad); ok || authErr != nil || svc != "" {
-			t.Errorf("Authenticate(%q) = (%q, %v, %v), want not ok", bad, svc, ok, authErr)
+		if svc, matched, authErr := s.AuthenticateIngestToken(ctx, bad); matched || authErr != nil || svc != "" {
+			t.Errorf("Authenticate(%q) = (%q, %v, %v), want not ok", bad, svc, matched, authErr)
 		}
 	}
 	// bad: minting the same service twice is refused, never a quiet overwrite

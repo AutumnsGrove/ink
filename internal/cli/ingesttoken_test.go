@@ -98,10 +98,12 @@ func TestIngestTokenListEmptyAndDuplicateMint(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "no tokens minted") {
 		t.Fatalf("empty list = %d %q", code, out)
 	}
-	if code, _, errOut := run(t, "ingest-token", "-data", dir, "mint", "harbor"); code != 0 {
+	var errOut string
+	code, _, errOut = run(t, "ingest-token", "-data", dir, "mint", "harbor")
+	if code != 0 {
 		t.Fatalf("mint harbor exit = %d (stderr %q)", code, errOut)
 	}
-	code, _, errOut := run(t, "ingest-token", "-data", dir, "mint", "harbor")
+	code, _, errOut = run(t, "ingest-token", "-data", dir, "mint", "harbor")
 	if code != 1 || !strings.Contains(errOut, "already has a token") {
 		t.Fatalf("duplicate mint = %d %q", code, errOut)
 	}
