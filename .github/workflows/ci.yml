@@ -110,8 +110,38 @@ jobs:
             exit 1
           fi
 
+  # macOS minutes are the expensive kind: run `mac` only when something it builds has changed.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      mac: ${{ steps.filter.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: What does this change touch
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          # The mac apps, the icon the desktop build renders, and inkagent with the Go it imports.
+          paths='^(mac/|cmd/inkagent/|internal/(agent|sync|vault)/|go\.(mod|sum)$|web/static/app-icon\.svg$|\.github/workflows/ci\.yml$)'
+          # No usable base (a new branch, a rewritten one) means run it rather than guess.
+          if ! files="$(git diff --name-only --no-renames "$BASE...HEAD")"; then
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+          elif grep -qE "$paths" <<< "$files"; then
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mac=false" >> "$GITHUB_OUTPUT"
+          fi
+
   mac:
     name: mac
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
