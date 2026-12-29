@@ -181,41 +181,84 @@ func TestIngestTokenLastSeenTouchesAtMostEveryFiveMinutes(t *testing.T) {
 	}
 }
 
-func TestLastContentByDevice(t *testing.T) {
+func TestIngestBaseRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
-	eng, _ := newTestEngine(s)
 	const path = "Literature/Glimmer/the-hobbit.md"
-	// glimmer writes twice (a tombstone cycle too), her device writes between and after
-	if err := eng.ApplyLocal(ctx, "ingest:glimmer", path, []byte("v1\n"), true); err != nil {
-		t.Fatalf("write v1: %v", err)
-	}
-	if err := eng.ApplyLocal(ctx, "her-device", path, []byte("v1 plus hers\n"), true); err != nil {
-		t.Fatalf("her write: %v", err)
-	}
-	if err := eng.ApplyLocal(ctx, "ingest:glimmer", path, []byte("v2\n"), true); err != nil {
-		t.Fatalf("write v2: %v", err)
-	}
-	if err := eng.ApplyLocal(ctx, "her-device", path, []byte("v2 plus hers\n"), true); err != nil {
-		t.Fatalf("her second write: %v", err)
-	}
+	const device = "ingest:glimmer"
+
+	// a path nobody wrote has no base
 	if err := s.View(ctx, func(tx sync.Tx) error {
-		base, ok, err := tx.LastContentByDevice(ctx, path, "ingest:glimmer")
-		if err != nil {
-			return err
-		}
-		if !ok || base != "v2\n" {
-			t.Errorf("glimmer base = (%q, %v), want its newest version", base, ok)
-		}
-		// a device that never wrote it, and a path with no history, have no base
-		if none, found, err := tx.LastContentByDevice(ctx, path, "ingest:harbor"); err != nil || found || none != "" {
-			t.Errorf("harbor base = (%q, %v, %v), want none", none, found, err)
-		}
-		if none, found, err := tx.LastContentByDevice(ctx, "Inbox/none.md", "ingest:glimmer"); err != nil || found || none != "" {
-			t.Errorf("unknown path base = (%q, %v, %v), want none", none, found, err)
+		base, ok, err := tx.IngestBase(ctx, path, device)
+		if err != nil || ok || base != nil {
+			t.Errorf("fresh IngestBase = (%v, %v, %v), want none", base, ok, err)
 		}
 		return nil
 	}); err != nil {
 		t.Fatalf("view: %v", err)
+	}
+	// saving an empty (non-nil) section map still records that the device wrote the path
+	if err := s.Update(ctx, func(tx sync.Tx) error {
+		return tx.SaveIngestBase(ctx, path, device, map[string]string{}, 1000)
+	}); err != nil {
+		t.Fatalf("save empty: %v", err)
+	}
+	if err := s.View(ctx, func(tx sync.Tx) error {
+		base, ok, readErr := tx.IngestBase(ctx, path, device)
+		if readErr != nil || !ok || len(base) != 0 {
+			t.Errorf("after empty save = (%v, %v, %v), want an empty base that exists", base, ok, readErr)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	// a second save replaces the sections wholesale
+	want := map[string]string{"summary": "S2.\n", "highlights": "H.\n"}
+	if err := s.Update(ctx, func(tx sync.Tx) error {
+		return tx.SaveIngestBase(ctx, path, device, want, 2000)
+	}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if err := s.View(ctx, func(tx sync.Tx) error {
+		base, ok, err := tx.IngestBase(ctx, path, device)
+		if err != nil || !ok || len(base) != 2 || base["summary"] != "S2.\n" || base["highlights"] != "H.\n" {
+			t.Errorf("IngestBase = (%v, %v, %v), want %v", base, ok, err, want)
+		}
+		// another device never sees this base
+		if other, found, err := tx.IngestBase(ctx, path, "ingest:harbor"); err != nil || found || other != nil {
+			t.Errorf("other device base = (%v, %v, %v), want none", other, found, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	// the base survives a fresh open of the same database (it is in SQLite, not memory)
+	dir := t.TempDir()
+	s2, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = s2.Close() }()
+	if err = s2.Update(ctx, func(tx sync.Tx) error {
+		return tx.SaveIngestBase(ctx, path, device, want, 3000)
+	}); err != nil {
+		t.Fatalf("save on real store: %v", err)
+	}
+	if err = s2.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	s3, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer func() { _ = s3.Close() }()
+	if err = s3.View(ctx, func(tx sync.Tx) error {
+		base, ok, readErr := tx.IngestBase(ctx, path, device)
+		if readErr != nil || !ok || base["highlights"] != "H.\n" {
+			t.Errorf("after reopen = (%v, %v, %v)", base, ok, readErr)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("view reopened: %v", err)
 	}
 }

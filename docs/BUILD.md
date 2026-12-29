@@ -387,7 +387,7 @@ nicety and must not change the sync contract.
 | Push batch | ≤ 200 ops; one batch in flight per device |
 | Batch bodies | ≤ 100 hashes per request; response ≤ 8 MiB |
 | Pull page | default 200 ops, max 1000; snapshot response ≤ 8 MiB (the real 2,110-note snapshot is ~0.5 MiB) |
-| Ingest | title ≤ 200 chars, body ≤ 1 MiB, path ≤ 512 bytes; slug `[a-z0-9-]+`, ≤ 80 chars |
+| Ingest | title ≤ 200 chars, body ≤ 1 MiB, path ≤ 512 bytes; slug `[a-z0-9-]+`, ≤ 80 chars; composed note (frontmatter + body or the merged D41 file) ≤ 1 MiB |
 | Vault path | ≤ 512 bytes; segments no `.`/`..`/`\`/NUL; no leading or trailing `/`; notes end `.md` |
 | Server timeouts | `ReadHeaderTimeout` 5 s, `ReadTimeout` 30 s, `WriteTimeout` 60 s, `IdleTimeout` 120 s; handler context deadline 10 s (blob upload 60 s) |
 | Error body | ≤ 1 KiB, never contains note content |
@@ -914,7 +914,10 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   merge with her-edit conflict, three fuzz targets); `sync.Engine.ApplyLocalComputed`; `POST /api/ingest`
   attributed `ingest:<service>`; server tests for 401/403/400/413/409/200, cursor visibility, no token or
   content in logs/errors; covercheck floor for `internal/ingest`; `docs/INGEST.md`, INSTALL/SECURITY/EXPORT/
-  PLAN updates; the Glimmer exporter lives in Glimmer's repo.
+  PLAN updates; the Glimmer exporter lives in Glimmer's repo. Follow-up from review: migration
+  `0005_ingest_base` keeps the D41 merge base per section (`sync.Tx.IngestBase`/`SaveIngestBase`, saved in
+  the same transaction as the note) so her edit in an unmentioned section stays out of the base, and the
+  composed note is capped at `sync.MaxNoteBytes` (`413 note_too_large`).
 
 ### S12b — Capture door
 

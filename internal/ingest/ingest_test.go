@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/AutumnsGrove/ink/internal/sync"
 )
 
 func TestSlug(t *testing.T) {
@@ -169,7 +171,7 @@ func TestApplyHappyWholeFile(t *testing.T) {
 	if plan.Path != "services/glimmer/weekly-notes.md" || plan.Mode != WholeFile {
 		t.Fatalf("plan = %+v", plan)
 	}
-	got := mustCompose(t, plan, "", false)
+	got := mustCompose(t, plan, "", nil, false)
 	want := "---\ntitle: \"Weekly Notes!\"\na: \"one\"\nb: \"two\"\n---\nbody text"
 	if got != want {
 		t.Errorf("composed =\n%q\nwant\n%q", got, want)
@@ -187,7 +189,7 @@ func TestApplyHappySections(t *testing.T) {
 	if len(plan.Sections) != 1 || plan.Sections[0].Name != "summary" || plan.Sections[0].Content != "A book.\n" {
 		t.Fatalf("sections = %+v", plan.Sections)
 	}
-	got := mustCompose(t, plan, "", false)
+	got := mustCompose(t, plan, "", nil, false)
 	want := "---\ntitle: \"The Hobbit\"\naliases: []\ntags: [\"fiction\", \"classic\"]\nsource_app: \"glimmer\"\nsource_id: \"book-0190\"\nkind: \"book\"\ndeleted: false\nexport_version: 1\n---\n<!-- app:glimmer section=summary -->\nA book.\n<!-- /app -->\n"
 	if got != want {
 		t.Errorf("composed =\n%s\nwant\n%s", got, want)
@@ -283,9 +285,9 @@ func TestApplyBad(t *testing.T) {
 	}
 }
 
-func mustCompose(t *testing.T, plan Plan, head string, exists bool) string {
+func mustCompose(t *testing.T, plan Plan, head string, base map[string]string, exists bool) string {
 	t.Helper()
-	out, err := plan.Compose(head, "", exists)
+	out, err := plan.Compose(head, base, exists)
 	if err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -315,17 +317,18 @@ func sectionBody(name, content string) string {
 func TestComposeSectionsUpdateKeepsHerWords(t *testing.T) {
 	// first send: created
 	first := d41Apply(t, sectionBody("summary", "A book.\n"), nil)
-	created, err := first.Compose("", "", false)
+	created, err := first.Compose("", nil, false)
 	if err != nil {
 		t.Fatalf("first Compose: %v", err)
 	}
+	base := first.NextBase(nil)
 	// she adds her own words outside the markers and changes frontmatter she owns
 	hers := created + "\nMy own thoughts on chapter one.\n"
 	hers = strings.Replace(hers, "deleted: false\n", "deleted: false\nrating: 5\n", 1)
 
 	// re-send: same section name, new content
 	second := d41Apply(t, sectionBody("summary", "A better summary.\n"), nil)
-	got, err := second.Compose(hers, created, true)
+	got, err := second.Compose(hers, base, true)
 	if err != nil {
 		t.Fatalf("second Compose: %v", err)
 	}
@@ -342,7 +345,7 @@ func TestComposeSectionsUpdateKeepsHerWords(t *testing.T) {
 		t.Errorf("old section content survived:\n%s", got)
 	}
 	// the bytes are deterministic
-	again, err := second.Compose(hers, created, true)
+	again, err := second.Compose(hers, base, true)
 	if err != nil || again != got {
 		t.Errorf("Compose is not deterministic (%v)", err)
 	}
@@ -350,17 +353,18 @@ func TestComposeSectionsUpdateKeepsHerWords(t *testing.T) {
 
 func TestComposeSectionsHerEditIsAConflict(t *testing.T) {
 	first := d41Apply(t, sectionBody("summary", "A book.\n"), nil)
-	created, _ := first.Compose("", "", false)
+	created, _ := first.Compose("", nil, false)
+	base := first.NextBase(nil)
 	// she edits inside the marked region
 	edited := strings.Replace(created, "A book.", "A book, said Autumn.", 1)
 
 	second := d41Apply(t, sectionBody("summary", "A better summary.\n"), nil)
-	if _, err := second.Compose(edited, created, true); !errors.Is(err, ErrConflict) {
+	if _, err := second.Compose(edited, base, true); !errors.Is(err, ErrConflict) {
 		t.Fatalf("Compose error = %v, want ErrConflict", err)
 	}
 	// re-sending exactly what is already there is not a conflict
 	same := d41Apply(t, sectionBody("summary", "A book, said Autumn.\n"), nil)
-	if got, err := same.Compose(edited, created, true); err != nil {
+	if got, err := same.Compose(edited, base, true); err != nil {
 		t.Errorf("idempotent re-send was refused: %v", err)
 	} else if got != edited {
 		t.Errorf("idempotent re-send changed the file")
@@ -369,17 +373,18 @@ func TestComposeSectionsHerEditIsAConflict(t *testing.T) {
 
 func TestComposeSectionsRemovedAndAdded(t *testing.T) {
 	first := d41Apply(t, sectionBody("summary", "A book.\n")+sectionBody("highlights", "> A quote.\n"), nil)
-	created, _ := first.Compose("", "", false)
+	created, _ := first.Compose("", nil, false)
+	base := first.NextBase(nil)
 
 	// she deletes the highlights region; the service re-sends it: conflict, nothing resurrected
 	deleted := strings.Replace(created, sectionBody("highlights", "> A quote.\n"), "", 1)
-	if _, err := first.Compose(deleted, created, true); !errors.Is(err, ErrConflict) {
+	if _, err := first.Compose(deleted, base, true); !errors.Is(err, ErrConflict) {
 		t.Fatalf("Compose error = %v, want ErrConflict", err)
 	}
 
 	// a section the service has never written is appended
 	added := d41Apply(t, sectionBody("summary", "A book.\n")+"\n"+sectionBody("notes", "A new note.\n"), nil)
-	got, err := added.Compose(created, created, true)
+	got, err := added.Compose(created, base, true)
 	if err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -394,7 +399,7 @@ func TestComposeSectionsRemovedAndAdded(t *testing.T) {
 func TestComposeSectionsHeadWrittenByHer(t *testing.T) {
 	// head exists, has no frontmatter and no markers; base is empty (this service never wrote it)
 	plan := d41Apply(t, sectionBody("summary", "A book.\n"), nil)
-	got, err := plan.Compose("Her own note about the book.\n", "", true)
+	got, err := plan.Compose("Her own note about the book.\n", nil, true)
 	if err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -407,7 +412,7 @@ func TestComposeSectionsHeadWrittenByHer(t *testing.T) {
 
 	// she writes inside a marked region this service never wrote: a conflict, not an overwrite
 	withMarked := "Her prose.\n" + sectionBody("summary", "Her words in the marker.\n")
-	if _, err := plan.Compose(withMarked, "", true); !errors.Is(err, ErrConflict) {
+	if _, err := plan.Compose(withMarked, nil, true); !errors.Is(err, ErrConflict) {
 		t.Errorf("Compose error = %v, want ErrConflict", err)
 	}
 }
@@ -416,16 +421,16 @@ func TestComposeSectionsMarkupAndDeleted(t *testing.T) {
 	plan := d41Apply(t, sectionBody("summary", "A book.\n"), nil)
 
 	// unclosed marker in the head: refuse to merge rather than guess
-	if _, err := plan.Compose("<!-- app:glimmer section=summary -->\nno end here\n", "", true); !errors.Is(err, ErrConflict) {
+	if _, err := plan.Compose("<!-- app:glimmer section=summary -->\nno end here\n", nil, true); !errors.Is(err, ErrConflict) {
 		t.Errorf("unclosed head markup error = %v, want ErrConflict", err)
 	}
 	// the service wrote it before and the note is gone: never silently resurrect
-	if _, err := plan.Compose("", sectionBody("summary", "A book.\n"), false); !errors.Is(err, ErrConflict) {
+	if _, err := plan.Compose("", plan.NextBase(nil), false); !errors.Is(err, ErrConflict) {
 		t.Errorf("deleted-note error = %v, want ErrConflict", err)
 	}
 	// another app's section in the head is left alone
 	other := "<!-- app:harbor section=summary -->\nHarbor's words.\n<!-- /app -->\n"
-	got, err := plan.Compose(other, "", true)
+	got, err := plan.Compose(other, nil, true)
 	if err != nil {
 		t.Fatalf("Compose with another app's section: %v", err)
 	}
@@ -456,7 +461,7 @@ func FuzzDecode(f *testing.F) {
 			if applyErr != nil {
 				continue
 			}
-			if _, composeErr := plan.Compose("", "", false); composeErr != nil {
+			if _, composeErr := plan.Compose("", nil, false); composeErr != nil {
 				continue
 			}
 		}
@@ -482,8 +487,12 @@ func FuzzSections(f *testing.F) {
 		if err != nil {
 			return
 		}
-		_, _ = mergeSections(head, "", secs)
-		_, _ = mergeSections(head, head, secs)
+		_, _ = mergeSections(head, nil, secs)
+		base := map[string]string{}
+		for _, sec := range secs {
+			base[sec.Name] = sec.Content
+		}
+		_, _ = mergeSections(head, base, secs)
 	})
 }
 
@@ -519,10 +528,9 @@ func FuzzFrontmatter(f *testing.F) {
 // the "key" inside it is one the payload also writes (title, tags).
 func TestComposeSectionsKeepsIndentedFrontmatterLines(t *testing.T) {
 	body := sectionBody("summary", "A book.\n")
-	base := "---\ntitle: \"The Hobbit\"\n---\n" + body
 	head := "---\ntitle: \"The Hobbit\"\nher_notes: |\n  Some prose\n  title: my subtitle\n  more prose\n---\n" + body
 	plan := d41Apply(t, sectionBody("summary", "A new summary.\n"), nil)
-	got, err := plan.Compose(head, base, true)
+	got, err := plan.Compose(head, map[string]string{"summary": "A book.\n"}, true)
 	if err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -560,5 +568,106 @@ func TestParseBlocksOnlyStartsAtColumnZero(t *testing.T) {
 	}
 	if !strings.Contains(blocks[2].Raw, "\n  - a: b\n  - c\n") {
 		t.Errorf("indented list lines were split off the tags block: %q", blocks[2].Raw)
+	}
+}
+
+// pi-review on #73: an edit she made in a marked section the service did not mention must stay out of the
+// merge base, so a later re-send of that section still conflicts instead of overwriting her words.
+func TestComposeSectionsHerEditInUnmentionedSectionSurvivesLaterResend(t *testing.T) {
+	first := d41Apply(t, sectionBody("summary", "S.\n")+sectionBody("highlights", "H.\n"), nil)
+	file1, err := first.Compose("", nil, false)
+	if err != nil {
+		t.Fatalf("first Compose: %v", err)
+	}
+	base1 := first.NextBase(nil)
+
+	// she edits highlights
+	edited := strings.Replace(file1, "\nH.\n", "\nH, hers.\n", 1)
+	if edited == file1 {
+		t.Fatalf("test setup: her edit did not apply:\n%s", file1)
+	}
+
+	// the service re-sends only summary: no conflict, and her highlights stay
+	second := d41Apply(t, sectionBody("summary", "S2.\n"), nil)
+	file2, err := second.Compose(edited, base1, true)
+	if err != nil {
+		t.Fatalf("unrelated re-send refused: %v", err)
+	}
+	if !strings.Contains(file2, "H, hers.\n") {
+		t.Errorf("her edit was lost:\n%s", file2)
+	}
+	base2 := second.NextBase(base1)
+	if base2["highlights"] != "H.\n" {
+		t.Errorf("the base took her edit: %q", base2["highlights"])
+	}
+	if base2["summary"] != "S2.\n" {
+		t.Errorf("the base did not record the sent summary: %q", base2["summary"])
+	}
+
+	// a later re-send of highlights must conflict, never overwrite her edit
+	third := d41Apply(t, sectionBody("highlights", "H2.\n"), nil)
+	if _, composeErr := third.Compose(file2, base2, true); !errors.Is(composeErr, ErrConflict) {
+		t.Fatalf("re-send of the edited section error = %v, want ErrConflict", composeErr)
+	}
+
+	// and with no edit in between a later re-send replaces as usual
+	got, err := third.Compose(file1, base1, true)
+	if err != nil {
+		t.Fatalf("plain re-send: %v", err)
+	}
+	if !strings.Contains(got, "H2.\n") || strings.Contains(got, "\nH.\n") {
+		t.Errorf("plain re-send did not replace:\n%s", got)
+	}
+}
+
+func TestComposeTooLarge(t *testing.T) {
+	// a services/ body at the 200-character title and 1 MiB body cap plus frontmatter is over the note cap
+	big := Payload{Title: "Big", Body: strings.Repeat("x", MaxBodyBytes)}
+	plan, err := Apply(Sepia, big)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if _, composeErr := plan.Compose("", nil, false); !errors.Is(composeErr, ErrTooLarge) {
+		t.Errorf("oversize whole-file compose error = %v, want ErrTooLarge", composeErr)
+	}
+	// a body just under the cap fits with room for the frontmatter
+	fits := Payload{Title: "Big", Body: strings.Repeat("x", MaxNoteBytes-200)}
+	plan, err = Apply(Sepia, fits)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if _, err := plan.Compose("", nil, false); err != nil {
+		t.Errorf("fitting note refused: %v", err)
+	}
+
+	// D41: her own preserved prose plus the incoming section can push the merged note over the cap
+	d41 := d41Apply(t, sectionBody("summary", "S.\n"), nil)
+	head := "---\ntitle: \"The Hobbit\"\n---\n" + strings.Repeat("her ", MaxNoteBytes/4) + "\n" + sectionBody("summary", "S.\n")
+	if _, err := d41.Compose(head, map[string]string{"summary": "S.\n"}, true); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("oversize merged compose error = %v, want ErrTooLarge", err)
+	}
+}
+
+func TestNextBase(t *testing.T) {
+	if base := (&Plan{Mode: WholeFile}).NextBase(map[string]string{"x": "y"}); base != nil {
+		t.Errorf("whole-file NextBase = %v, want nil", base)
+	}
+	plan := d41Apply(t, sectionBody("summary", "S2.\n"), nil)
+	base := plan.NextBase(map[string]string{"summary": "S.\n", "highlights": "H.\n"})
+	if len(base) != 2 || base["summary"] != "S2.\n" || base["highlights"] != "H.\n" {
+		t.Errorf("NextBase = %v", base)
+	}
+	// the input map is never mutated
+	prev := map[string]string{"summary": "S.\n"}
+	_ = plan.NextBase(prev)
+	if prev["summary"] != "S.\n" || len(prev) != 1 {
+		t.Errorf("NextBase mutated its input: %v", prev)
+	}
+}
+
+// The composed-note cap is the vault's own note cap; if sync changes it, this fails first.
+func TestMaxNoteBytesMatchesSync(t *testing.T) {
+	if MaxNoteBytes != sync.MaxNoteBytes {
+		t.Fatalf("ingest.MaxNoteBytes = %d, sync.MaxNoteBytes = %d", MaxNoteBytes, sync.MaxNoteBytes)
 	}
 }

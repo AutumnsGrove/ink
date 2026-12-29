@@ -21,6 +21,7 @@ import (
 // newIngestServer builds the data-backed handler and a log buffer so tests can assert on what was logged.
 func newIngestServer(t *testing.T) (http.Handler, *store.Store, *bytes.Buffer) {
 	t.Helper()
+	pushIDs = map[string]int64{} // each test store has its own devices and mutation counters
 	s, err := store.Open(t.Context(), t.TempDir())
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -595,5 +596,87 @@ func TestIngestSadStoreClosed(t *testing.T) {
 	}
 	if body := decodeErrorBody(t, rec); body.Error.Code != "internal" {
 		t.Errorf("code = %q, want internal", body.Error.Code)
+	}
+}
+
+// pi-review on #73: her edit in a marked section the service did not mention must survive an unrelated
+// re-send and still conflict when the service later re-sends that section — never be overwritten.
+func TestIngestSectionsEditInUnmentionedSectionThenResendConflicts(t *testing.T) {
+	h, s, _ := newIngestServer(t)
+	token := mintToken(t, s, ingest.Glimmer)
+	path := "Literature/Glimmer/the-hobbit.md"
+	both := func(summary, highlights string) map[string]any {
+		item := glimmerItem(path, summary)
+		item["body"] = "<!-- app:glimmer section=summary -->\n" + summary + "\n<!-- /app -->\n\n" +
+			"<!-- app:glimmer section=highlights -->\n" + highlights + "\n<!-- /app -->\n"
+		return item
+	}
+
+	if rec := postIngest(t, h, token, both("S1", "H1")); rec.Code != http.StatusOK {
+		t.Fatalf("create = %d: %s", rec.Code, rec.Body.String())
+	}
+	created := noteContent(t, h, path)
+	// she edits the highlights section
+	edited := strings.Replace(created, "\nH1\n", "\nH1, hers\n", 1)
+	if edited == created {
+		t.Fatalf("test setup: her edit did not apply:\n%s", created)
+	}
+	pushUpdate(t, h, "her-device", path, headHash(t, h, path), edited)
+
+	// the service re-sends only the summary: no conflict, her highlights stay
+	rec := postIngest(t, h, token, glimmerItem(path, "S2"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unrelated re-send = %d: %s", rec.Code, rec.Body.String())
+	}
+	after := noteContent(t, h, path)
+	if !strings.Contains(after, "S2") || !strings.Contains(after, "H1, hers") {
+		t.Fatalf("unrelated re-send lost words:\n%s", after)
+	}
+
+	// now the service re-sends highlights with new text: a 409, and her edit stays
+	onlyHighlights := glimmerItem(path, "unused")
+	onlyHighlights["body"] = "<!-- app:glimmer section=highlights -->\nH2\n<!-- /app -->\n"
+	before := headHash(t, h, path)
+	rec = postIngest(t, h, token, onlyHighlights)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("re-send of the edited section = %d, want 409 (%s)", rec.Code, rec.Body.String())
+	}
+	if body := decodeErrorBody(t, rec); body.Error.Code != "conflict" || body.Error.Message != "section_changed" {
+		t.Errorf("conflict body = %+v", body)
+	}
+	if headHash(t, h, path) != before {
+		t.Errorf("a refused re-send changed the note")
+	}
+	if got := noteContent(t, h, path); !strings.Contains(got, "H1, hers") {
+		t.Errorf("her edit was overwritten:\n%s", got)
+	}
+}
+
+// pi-review on #73: a composed note may not exceed the vault's 1 MiB note cap, even when the body itself
+// is at the limit — the frontmatter composed here (or her preserved prose in a D41 merge) pushes it over.
+func TestIngestNoteTooLarge(t *testing.T) {
+	h, s, _ := newIngestServer(t)
+	token := mintToken(t, s, ingest.Glimmer)
+
+	// a whole-file body at the 1 MiB body cap plus the composed frontmatter is over the note cap
+	rec := postIngest(t, h, token, map[string]any{"title": "Big", "body": strings.Repeat("x", ingest.MaxBodyBytes)})
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversize composed note = %d, want 413 (%s)", rec.Code, rec.Body.String())
+	}
+	if body := decodeErrorBody(t, rec); body.Error.Code != "too_large" || body.Error.Message != "note_too_large" {
+		t.Errorf("body = %+v, want too_large / note_too_large", body)
+	}
+
+	// a D41 note whose preserved prose is near the cap: appending a section pushes it over
+	path := "Literature/Glimmer/big.md"
+	prose := strings.Repeat("her words ", (ingest.MaxNoteBytes-100)/10)
+	pushNote(t, h, "her-device", 1, path, prose)
+	rec = postIngest(t, h, token, glimmerItem(path, "S"))
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversize merged note = %d, want 413 (%s)", rec.Code, rec.Body.String())
+	}
+	// nothing was written by the refused send
+	if got := noteContent(t, h, path); got != prose {
+		t.Errorf("a refused oversize send changed her note (len %d, want %d)", len(got), len(prose))
 	}
 }

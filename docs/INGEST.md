@@ -111,12 +111,14 @@ These follow `docs/EXPORT.md`. The server composes the frontmatter and merges th
   in the note byte for byte; everything outside them (her prose, other apps' sections) is untouched. A
   section the service never wrote before is appended at the end. Sections the payload does not mention are
   left as they are.
-- **Her edit is a conflict, never an overwrite.** The base is the last version this service wrote for the
-  path. If the note's marked region differs from that base and from the incoming region, or a region the
-  service had written is gone from the note, the whole re-send answers `409 conflict` (`section_changed`,
-  `section_removed`) and nothing is written. A note the service had written that was deleted is not
-  resurrected either (`409 deleted`). Malformed markers in the note itself (`409 head_section_markup`)
-  refuse the merge rather than guess.
+- **Her edit is a conflict, never an overwrite.** The base is per section: the server keeps what the
+  service last sent for each marked section (`0005_ingest_base`), cumulative across sends — a re-send that
+  mentions only `summary` keeps the service's last `highlights` base, never her edited highlights — and
+  saves it in the same transaction as the note. If the note's marked region differs from that base and
+  from the incoming region, or a region the service had written is gone from the note, the whole re-send
+  answers `409 conflict` (`section_changed`, `section_removed`) and nothing is written. A note the service
+  had written that was deleted is not resurrected either (`409 deleted`). Malformed markers in the note
+  itself (`409 head_section_markup`) refuse the merge rather than guess.
 
 ```bash
 curl -sS -X POST http://127.0.0.1:8902/api/ingest \
@@ -161,7 +163,7 @@ re-send.
 | Limit | Value |
 |---|---|
 | `title` | required, ≤ 200 characters, no control characters |
-| `body` | required (may be empty), ≤ 1 MiB UTF-8 |
+| `body` | required (may be empty), ≤ 1 MiB UTF-8; the composed note (frontmatter + body, or the merged D41 file) is also ≤ 1 MiB (`413 note_too_large`) |
 | `path` | ≤ 512 bytes, the vault path rules (no `.`/`..`, no `\` or NUL, NFC, ends `.md`) |
 | `metadata` | flat map of strings, booleans, numbers and string lists; keys `[A-Za-z0-9_-]+`; composed frontmatter ≤ 16 KiB |
 | Request | ≤ 4 MiB JSON |

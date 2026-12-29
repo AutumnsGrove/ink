@@ -1011,12 +1011,13 @@ func (e *Engine) applyLocalInTx(ctx context.Context, tx Tx, device, path string,
 }
 
 // LocalHead is what a computed local write sees of the live note it is about to change: whether the note
-// exists, its head content, and the content of the newest version the same device wrote (the merge base,
-// read inside the same write transaction so a concurrent re-send can never decide against a stale base).
+// exists, its head content, and the marked sections the same device last sent for the path (the D41 merge
+// base, read inside the same write transaction so a concurrent re-send can never decide against a stale
+// base). HasBase is true when the device has written the path at all; Base is nil then.
 type LocalHead struct {
 	Exists  bool
 	Content string
-	Base    string
+	Base    map[string]string
 	HasBase bool
 }
 
@@ -1036,8 +1037,10 @@ const (
 // (one version and one log row attributed to device, on the sync cursor), computing the full file bytes
 // from the live head inside the store's write transaction: a device's push can never slip between the
 // read and the write, so a merge that decided the head was unchanged cannot overwrite a concurrent edit.
-// An error from compute aborts the write and leaves the note untouched.
-func (e *Engine) ApplyLocalComputed(ctx context.Context, device, path string, compute func(LocalHead) (string, error)) (LocalOutcome, string, error) {
+// compute also returns the marked sections to record as this device's new merge base (nil leaves the base
+// alone, as a whole-file write does); the base is saved in the same transaction as the note. An error from
+// compute aborts the write and leaves the note untouched.
+func (e *Engine) ApplyLocalComputed(ctx context.Context, device, path string, compute func(LocalHead) (content string, base map[string]string, err error)) (LocalOutcome, string, error) {
 	path = vault.Normalize(path)
 	if p := PathProblem(path, true); p != "" {
 		return "", "", wrapInvalid(p)
@@ -1057,12 +1060,12 @@ func (e *Engine) ApplyLocalComputed(ctx context.Context, device, path string, co
 			}
 			head = LocalHead{Exists: true, Content: content}
 		}
-		base, hasBase, baseErr := tx.LastContentByDevice(ctx, path, device)
+		base, hasBase, baseErr := tx.IngestBase(ctx, path, device)
 		if baseErr != nil {
 			return baseErr
 		}
 		head.Base, head.HasBase = base, hasBase
-		content, err := compute(head)
+		content, nextBase, err := compute(head)
 		if err != nil {
 			return err
 		}
@@ -1075,7 +1078,15 @@ func (e *Engine) ApplyLocalComputed(ctx context.Context, device, path string, co
 		default:
 			outcome = LocalUpdated
 		}
-		return e.applyLocalInTx(ctx, tx, device, path, []byte(content), true)
+		if err := e.applyLocalInTx(ctx, tx, device, path, []byte(content), true); err != nil {
+			return err
+		}
+		if nextBase != nil {
+			if err := tx.SaveIngestBase(ctx, path, device, nextBase, e.stamp()); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return "", "", err
