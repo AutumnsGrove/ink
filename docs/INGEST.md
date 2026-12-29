@@ -173,17 +173,19 @@ re-send.
 - **Token:** mint with `ingest-token … mint glimmer`; the plaintext goes in Glimmer's own env as
   `GLIMMER_INGEST_TOKEN` beside `GLIMMER_INGEST_URL` (default `http://127.0.0.1:8902`, Glimmer's host
   network reaches Inky's loopback directly on the potato). Never in Inky's `.env`.
-- **Folders:** `Literature/Glimmer/<slug>.md` for documents; D41 shape as above. Sections Glimmer sends:
-  `summary` (its own summary if it has one), `highlights` (each highlight a blockquote, her note the
-  paragraph after it, the `hl` comment with id and colour, per EXPORT.md), `notes` (her annotations that
-  are notes).
+- **Folders:** `Literature/Glimmer/<slug>.md` for documents; D41 shape as above. The one section Glimmer
+  sends is `highlights`: every annotation in text order under its chapter heading (`### Chapter`), each a
+  blockquote, its `hl` comment (`<!-- hl id=… color=… -->`, with `stale=true` on a mark whose text moved)
+  and her note as the paragraph after it. A document with no annotations has no section. Frontmatter is the
+  fixed key order with one app key, `glimmer_author`, when the document names an author; `source_url` is
+  written only for an `http(s)` source.
 - **Paths:** the file name is a slug of the document title; two documents with the same title append the
   short id (EXPORT.md's collision rule). The id is the document's stable id, so a re-export updates the same
   note.
-- **Exporter:** `glimmer export -out DIR` writes one standalone file per document in this shape (no
-  network; same files an app keeps on its own) and `glimmer export -out DIR -push` also sends each item to
-  `/api/ingest` with the token (a 409 is reported per item and leaves the note untouched). Both live in
-  Glimmer's repo; the notebook only receives them.
+- **Exporter:** Glimmer's `glimmer export` (its own repo, its docs/EXPORT.md): `-out DIR` writes one
+  standalone file per document in this shape plus `manifest.json` into a new or empty directory (no
+  network), `-push` sends each item to `/api/ingest` with `GLIMMER_INGEST_TOKEN`, and `-out DIR -push` does
+  both. A 409 is reported per item and leaves the note untouched; a 401 stops the run.
 - **Idempotence:** a re-export of unchanged data sends identical sections and the server answers
   `unchanged`; only changed regions become new versions.
 
