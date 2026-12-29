@@ -29,6 +29,7 @@ Each one is written so a test or the architecture test can enforce it.
    lock. It is exempt from the Host, Origin and identity guards so probes and Meridian work. `/api/ingest` is
    the only other route not behind the identity header: it requires an allowlisted Host and a per-service
    bearer token, accepts an absent Origin for server-to-server calls, and refuses a mismatched Origin (D49).
+   The tokens are stored only as SHA-256 hex in `ink.db` and minted with `ink ingest-token` (D121).
 6. **Auth on everything else.** Allowlisted `Host`; the operator's `Tailscale-User-Login` on every route
    except the two above; state-changing requests and socket upgrades also need a matching `Origin`. Tokens
    are compared in constant time and never logged.
@@ -277,7 +278,7 @@ vault-relative with `/` separators, each segment URL-escaped.
 | `GET /api/sync/snapshot?device=` | identity | `{epoch, head_seq, files:[{path, kind, head_hash, size, deleted, updated_at}], next_mutation_id?}` — full live state for bootstrap/resync; `device` adds the id that device's next new op must carry (D59), so a client that detected an instance mismatch can renumber its pending outbox. |
 | `POST /api/sync/push` | identity + Origin | A batch of outbox ops from one device (below). |
 | `PUT /api/blobs/{hash}` | identity + Origin | Raw attachment bytes, idempotent by hash; size and media type checked; hash mismatch → `invalid`. |
-| `POST /api/ingest` | service bearer token | `{path?, title, body, metadata?}` → writes/overwrites the service's canonical note (S12). Allowlisted Host; no identity header; absent Origin accepted, mismatched refused (D49). |
+| `POST /api/ingest` | service bearer token (hashed in `ink.db`, D121) | `{path?, title, body, metadata?}` → writes the service's note: whole-file under `services/<service>/` (the service owns its path), D41 frontmatter + marked sections under EXPORT.md folders (`Literature/<App>/`, `Saved/<kind-slug>/`), a her-edit-in-a-section re-send is `409 conflict` and writes nothing. `200 {path, hash, size, result: created\|updated\|unchanged}`; attribution `ingest:<service>`. Allowlisted Host; no identity header; absent Origin accepted, mismatched refused (D49, D121; `docs/INGEST.md`). |
 
 **Push** — `POST /api/sync/push`:
 
@@ -903,6 +904,17 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   real `curl` from the potato lands a note visible through sync.
 - **Gates**: token storage and rotation (env vs database) settled before code; the service doc boundary written
   before the first ingest from another app.
+- **Settled at scheduling (2026-12-29, qa round 50, D121)**: tokens hashed in SQLite with `ink ingest-token`
+  (Harbor's shape); two write modes by folder (whole-file `services/<service>/`, D41 marked sections in
+  `Literature/<App>/` and `Saved/<kind-slug>/`); Glimmer first then Harbor; the boundary written with the
+  PR; the first app's exporter adapted in its own repo.
+- **Landed 2026-12-29**: migration `0004_ingest_tokens` + `store.MintIngestToken`/`Rotate`/`Revoke`/
+  `ListIngestTokens`/`AuthenticateIngestToken`/`IngestBase`; `ink ingest-token mint|rotate|revoke|list`;
+  `internal/ingest` (slug/kind slug, owned folders, payload decode, D41 frontmatter rendering and marked-section
+  merge with her-edit conflict, three fuzz targets); `sync.Engine.ApplyLocalComputed`; `POST /api/ingest`
+  attributed `ingest:<service>`; server tests for 401/403/400/413/409/200, cursor visibility, no token or
+  content in logs/errors; covercheck floor for `internal/ingest`; `docs/INGEST.md`, INSTALL/SECURITY/EXPORT/
+  PLAN updates; the Glimmer exporter lives in Glimmer's repo.
 
 ### S12b — Capture door
 
