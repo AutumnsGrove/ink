@@ -397,7 +397,7 @@
     });
   });
 
-  /** Focus without asking iOS to scroll the page (D120); the sheet is already in view (D122). */
+  /** Focus without asking iOS to scroll the page (D120); the sheet is already in view (D123). */
   function focusBox(): void {
     textareaEl?.focus({ preventScroll: true });
   }

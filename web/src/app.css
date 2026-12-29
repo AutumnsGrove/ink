@@ -35,7 +35,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 
-  /* The height left above the phone keyboard, published by trackViewport() (D120, D122). */
+  /* The height left above the phone keyboard, published by trackViewport() (D120, D123). */
   --visual-height: 100dvh;
 }
 
@@ -1372,7 +1372,7 @@ pre.mermaid {
 @media (max-width: 760px) {
   .capture-sheet {
     position: fixed;
-    /* Hang from the top (D122): iOS does not reliably say where its keyboard is, so the sheet never
+    /* Hang from the top (D123): iOS does not reliably say where its keyboard is, so the sheet never
        depends on that to stay in view. */
     top: calc(var(--safe-top) + 8px);
     left: 0;

@@ -37,12 +37,13 @@ func NewMemStore(epoch string) *MemStore {
 		epoch = hex.EncodeToString(buf)
 	}
 	return &MemStore{data: memData{
-		epoch:     epoch,
-		files:     make(map[string]*File),
-		contents:  make(map[string]string),
-		blobs:     make(map[string]Blob),
-		devices:   make(map[string]memDevice),
-		mutations: make(map[memKey]Result),
+		epoch:      epoch,
+		files:      make(map[string]*File),
+		contents:   make(map[string]string),
+		blobs:      make(map[string]Blob),
+		devices:    make(map[string]memDevice),
+		mutations:  make(map[memKey]Result),
+		ingestBase: make(map[string]memIngestBase),
 	}}
 }
 
@@ -91,15 +92,22 @@ func (m *MemStore) Update(ctx context.Context, fn func(Tx) error) error {
 }
 
 type memData struct {
-	epoch     string
-	files     map[string]*File
-	nextID    int64
-	contents  map[string]string
-	blobs     map[string]Blob
-	versions  []Version
-	log       []LogEntry
-	devices   map[string]memDevice
-	mutations map[memKey]Result
+	epoch      string
+	files      map[string]*File
+	nextID     int64
+	contents   map[string]string
+	blobs      map[string]Blob
+	versions   []Version
+	log        []LogEntry
+	devices    map[string]memDevice
+	mutations  map[memKey]Result
+	ingestBase map[string]memIngestBase
+}
+
+// memIngestBase is one path's D41 merge base in the in-process store (D122).
+type memIngestBase struct {
+	device   string
+	sections map[string]string
 }
 
 type memDevice struct {
@@ -125,16 +133,21 @@ func cloneData(d memData) memData {
 		cp.Data = slices.Clone(v.Data)
 		blobs[k] = cp
 	}
+	ingestBase := make(map[string]memIngestBase, len(d.ingestBase))
+	for k, v := range d.ingestBase {
+		ingestBase[k] = memIngestBase{device: v.device, sections: maps.Clone(v.sections)}
+	}
 	return memData{
-		epoch:     d.epoch,
-		files:     files,
-		nextID:    d.nextID,
-		contents:  maps.Clone(d.contents),
-		blobs:     blobs,
-		versions:  slices.Clone(d.versions),
-		log:       slices.Clone(d.log),
-		devices:   maps.Clone(d.devices),
-		mutations: maps.Clone(d.mutations),
+		epoch:      d.epoch,
+		files:      files,
+		nextID:     d.nextID,
+		contents:   maps.Clone(d.contents),
+		blobs:      blobs,
+		versions:   slices.Clone(d.versions),
+		log:        slices.Clone(d.log),
+		devices:    maps.Clone(d.devices),
+		mutations:  maps.Clone(d.mutations),
+		ingestBase: ingestBase,
 	}
 }
 
@@ -179,6 +192,22 @@ func (t *memTx) NoteContent(_ context.Context, hash string) (string, error) {
 		return "", ErrNotFound
 	}
 	return c, nil
+}
+
+// IngestBase returns the marked sections and whether device has written path as an ingest base (D122),
+// mirroring the SQLite store's tables.
+func (t *memTx) IngestBase(_ context.Context, path, device string) (map[string]string, bool, error) {
+	b, ok := t.data.ingestBase[path]
+	if !ok || b.device != device {
+		return nil, false, nil
+	}
+	return maps.Clone(b.sections), true, nil
+}
+
+// SaveIngestBase records the cumulative sections device just sent for path (D122).
+func (t *memTx) SaveIngestBase(_ context.Context, path, device string, sections map[string]string, _ int64) error {
+	t.data.ingestBase[path] = memIngestBase{device: device, sections: maps.Clone(sections)}
+	return nil
 }
 
 func (t *memTx) Blob(_ context.Context, hash string) (Blob, error) {

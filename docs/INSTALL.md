@@ -22,10 +22,13 @@ values; the container receives only the runtime subset.
 | `INK_UPDATE_TAG` | watcher | Optional tag for the watcher to follow; default `latest` (only the host `.env` decides this; the app cannot) |
 | `OPENROUTER_KEY` | container / `ink embed` / `ink eval` | Optional. Enables ask your notes (S11, D117) and signs the meaning index backfill. Absent means ask is off (`POST /api/ask` answers 503 and the panel hides) and Related by meaning stays hidden until a backfill. The value lives only in `~/ink/.env` (0600) |
 
-Secrets (ingest tokens, and `OPENROUTER_KEY` for ask your notes and the meaning index) live in `.env` too, mode
-`0600`, names only in docs. The core app needs none without the AI slice. The nightly backup's R2 token and crypt passphrase live only in the deploy
-user's `~/.config/rclone/rclone.conf` (mode `0600`) — never in the repo, the container or `.env` — and the
-passphrase's recovery copy is kept off the potato (see Backups below).
+`OPENROUTER_KEY` lives in `.env` too, mode `0600`, its name only in docs. The core app needs no secret
+without the AI slice. **Ingest tokens are not `.env` keys**: each service's token is stored hashed (SHA-256)
+in `ink.db` and managed with `ink ingest-token mint|rotate|revoke|list <service>` (D122, `docs/INGEST.md`);
+the plaintext is printed once and goes in the calling app's own config. The nightly backup's R2 token and
+crypt passphrase live only in the deploy user's `~/.config/rclone/rclone.conf` (mode `0600`) — never in the
+repo, the container or `.env` — and the passphrase's recovery copy is kept off the potato (see Backups
+below).
 
 ## Local check on a laptop
 
@@ -43,7 +46,18 @@ docker compose down
 ```
 
 `/healthz` answers with two fields and is exempt from Host, Origin and identity. Everything else needs an
-allowlisted `Host` and `Tailscale-User-Login`; `/api/ingest` is the service-token route (built in S12).
+allowlisted `Host` and `Tailscale-User-Login`; `/api/ingest` is the service-token route (`docs/INGEST.md`).
+Mint a service's token on the box with:
+
+```bash
+cd ~/ink
+docker compose run --rm --entrypoint /ink ink ingest-token -label "the Glimmer box" mint glimmer
+docker compose run --rm --entrypoint /ink ink ingest-token list
+docker compose run --rm --entrypoint /ink ink ingest-token rotate glimmer   # or revoke glimmer
+```
+
+The token is printed once and only its hash is stored; put the plaintext in the calling app's own config
+(Glimmer's `GLIMMER_INGEST_TOKEN` in `~/Glimmer/.env`), never in Inky's `.env`, a doc or a commit.
 
 ## First install on the potato
 

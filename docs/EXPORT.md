@@ -1,8 +1,10 @@
 # The shared markdown export shape
 
-Status: proposed (D41). Every homelab app that wants its content in the notebook writes **markdown files in this
-shape**. Harbor goes first (D35), Glimmer next. This is a contract for the apps, not notebook code: the notebook
-only reads it. Where an app already has an export (Harbor's `docs/export.md`), the app adapts once to this shape.
+Status: proposed (D41); received by the notebook's ingest door since S12 (D122), Glimmer first then Harbor.
+Every homelab app that wants its content in the notebook writes **markdown files in this shape**. Where an
+app already has an export (Harbor's `docs/export.md`), the app adapts once to this shape. The notebook's side
+of the contract — folder ownership, how the server composes the frontmatter and merges marked sections, and
+the conflict rule (`docs/INGEST.md`) — is built; the adapter in each app's repo is that app's own PR.
 
 ## Guarantees every exporter keeps
 
@@ -91,9 +93,14 @@ shape adds an `attachments:` key. That is a later, additive change.
 
 ## Delivery
 
-An app sends each item to the notebook's ingest API (S12) with its per-service token; the notebook writes the
-file through its single write path (D2). Each app also keeps a standalone export command that writes the same
-files to a new directory, so nothing depends on the notebook being up.
+An app sends each item to the notebook's ingest API (`POST /api/ingest`, S12) with its per-service token; the
+notebook writes the file through its single write path (D2), attributed to `ingest:<app>`. The app's folder is
+`Literature/<App>/` or `Saved/<kind-slug>/`; the path is explicit when a title collides, and the id is the
+identity. The server composes the frontmatter in the fixed key order above (strings double-quoted, lists
+inline, missing `aliases`/`tags`/`deleted`/`export_version` defaulted) and merges only the marked regions the
+send carries; a marked region she edited since the app's last send is a `409 conflict` and nothing is written.
+Each app also keeps a standalone export command that writes the same files to a new directory, so nothing
+depends on the notebook being up.
 
 ## Changing this contract
 

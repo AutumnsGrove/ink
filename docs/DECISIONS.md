@@ -2452,9 +2452,73 @@ to the top of the screen and then crush down when the keyboard appeared.
 - **A job, not a workflow filter.** `ci` still succeeds when `mac` is skipped, so `docker-publish` is
   unaffected.
 
-## D122 — The phone capture sheet hangs from the top
+## D122 — S12 ingest: hashed tokens, two write modes, Glimmer first
 
-Settled 2026-12-29 from her report (qa round 50): after D120 the sheet rose to the top, then dropped behind
+Settled 2026-12-29 from qa round 50 (her answers), plus the calls the spec left open.
+
+- **Tokens are hashed in SQLite, Harbor's shape.** "Look at how harbor does tokens; I wanna do it like
+  that." Migration `0004_ingest_tokens`: one row per service (`service` PK, `sha256` UNIQUE hex, `label`,
+  `created_at`, `last_seen_at`, `revoked_at`); the bearer arrives in `Authorization: Bearer <token>`,
+  is SHA-256 hashed and looked up, so no plaintext token is ever in `ink.db` (a dump of the database is a
+  list of service names, not keys). A revoked or unknown token gets the same `401`. `last_seen_at` is
+  touched at most once every five minutes. `ink ingest-token mint|rotate|revoke|list <service>` is the
+  one admin surface: mint/rotate print the token once to stdout (never logged, never stored) for the
+  calling app's own config; rotate replaces the hash and clears `revoked_at`; revoke sets `revoked_at`;
+  list prints service, state and last seen, never a hash or a value. This supersedes the earlier "ingest
+  token names in `~/ink/.env`" config wording (D49, PLAN §Secrets): the plaintext lives only in the
+  sending app's config, not in Inky's `.env`.
+- **Known services and owned folders.** `glimmer`, `harbor`, `sepia`, `pixelsort-go`, `outpost`. Every
+  service owns `services/<service>/` (whole-file mode). An EXPORT.md app also owns its D41 folders:
+  Glimmer `Literature/Glimmer/`; Harbor `Literature/Harbor/` and `Saved/` (D41's `Saved/<kind-slug>/`).
+  A valid token naming any other path, or `_ink/`, is `403 forbidden`; so is a payload whose
+  `metadata.source_app` names a different or unknown service. Malformed path or slug shape is `400
+  invalid`; absent, wrong or revoked token is `401 unauthorized`; `body` over 1 MiB is `413 too_large`.
+- **Two write modes by folder, both through the single write path.** Attribution is `ingest:<service>`
+  on the version and the `sync_log` row, so the note arrives on the sync cursor like any other write.
+  `services/<service>/<slug>.md` is whole-file: the service owns the note, the server composes its
+  frontmatter and body and replaces it; identical bytes are a no-op (`unchanged`, no new log row).
+  EXPORT.md folders are D41: the frontmatter carries the payload keys in EXPORT.md's fixed key order
+  (`title`, `aliases`, `created`, `updated`, `tags`, `source_app`, `source_id`, `source_url`, `kind`,
+  `deleted`, `export_version`, then extras sorted) with unknown existing keys preserved, and the body is
+  merged by marked section: only `<!-- app:<service> section=<name> --> … <!-- /app -->` regions from the
+  payload replace the matching regions in the head; her text outside them is untouched. The merge base is
+  **per section**: migration `0005_ingest_base` records what the service last sent for each marked section
+  (`ingest_paths` remembers the device wrote the path, `ingest_sections` the service's own content per
+  section), saved in the same write transaction as the note. It is a cumulative map — a re-send that
+  mentions only `summary` keeps the highlights base the service last sent, never her edited highlights
+  from the merged file — so an edit she made in a section the service did not mention cannot be absorbed
+  into the base and overwritten by a later re-send of it. If she edited a marked section since that send
+  (head region differs from base and from the incoming region), or deleted a region the service had
+  written, the whole re-send is refused `409 conflict` and nothing is written; sections the service never
+  wrote before are appended at the end. The base and head are read inside `ApplyLocalComputed`'s write
+  transaction so two overlapping re-sends never decide against a stale base. `source_app` must equal the
+  service and `source_id` must be present for D41 paths; `export_version` defaults to 1 and any other value
+  is refused `400`.
+- **Default path and slug.** Without `path`, the canonical path is `services/<service>/<slug>.md`: the
+  title lowercased, runs outside `a-z0-9` collapsed to `-`, trimmed, at most 80 characters, `untitled`
+  when nothing is left (Harbor's export rule). The path is the item's identity for that default; an app
+  with colliding titles or stable ids sends `path` (EXPORT.md's rule) — D41 paths are always explicit.
+  `kind` slugs for `Saved/<kind-slug>/` follow EXPORT.md exactly (≤ 40 chars, `other` when empty).
+  `title` is required, at most 200 characters; `body` at most 1 MiB; `path` at most 512 bytes. The
+  composed note is also checked against the vault's 1 MiB note cap (`sync.MaxNoteBytes`): a body at the
+  body limit plus the composed frontmatter, or a D41 merge over her preserved prose, is `413 too_large`
+  (`note_too_large`) and writes nothing.
+- **Response.** `200 {"path", "hash", "size", "result": "created"|"updated"|"unchanged"}`. The composed
+  file for `services/` paths is frontmatter (`title` then metadata keys sorted) plus the body verbatim;
+  for D41 paths it is the merged file described above. Frontmatter values may be strings, booleans,
+  numbers or string lists; anything else is `400 invalid`.
+- **Wiring order: Glimmer, then Harbor.** Glimmer's exporter is adapted in its own repo (a branch and PR
+  there, worked in a worktree) to emit EXPORT.md shape and push items to `/api/ingest` with its token;
+  Harbor follows later. `docs/INGEST.md` carries the contract, the mint/rotate steps, a curl example and
+  a short section per wired service. The boundary paragraph in `homelab/docs/ink.md` is written with
+  this PR, before any app is wired to send (BUILD §S12 gate).
+- **Not in this slice:** no ingest UI, no admin HTTP routes (the CLI is the admin surface), no per-token
+  rate limit beyond the body limits (S12b's Worker carries rate limits), no un-delete for
+  `deleted: true` items (they are stored as notes carrying the flag).
+
+## D123 — The phone capture sheet hangs from the top
+
+Settled 2026-12-29 from her report (qa round 51): after D120 the sheet rose to the top, then dropped behind
 the keyboard where she could not see it.
 
 - **Likely cause.** D120 placed the sheet from the keyboard height, first guessed, then measured. A reading

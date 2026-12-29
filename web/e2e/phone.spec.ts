@@ -234,7 +234,7 @@ test.describe('the phone (S8b)', () => {
     const viewportHeight = page.viewportSize()?.height ?? 0;
     await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '47px'));
     await sheet.getByRole('textbox', { name: 'What do you want to capture?' }).focus();
-    // The visual viewport still reads full height: iOS does not always report its keyboard (D122).
+    // The visual viewport still reads full height: iOS does not always report its keyboard (D123).
     await expect.poll(async () => (await sheet.boundingBox())?.y).toBeCloseTo(55, 0);
     const box = await sheet.boundingBox();
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewportHeight * 0.56);

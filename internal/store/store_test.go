@@ -64,8 +64,8 @@ func TestOpenMintsEpochAndReopens(t *testing.T) {
 		t.Fatalf("epoch = %q, want 32 hex chars", epoch)
 	}
 	version, err := s.SchemaVersion(context.Background())
-	if err != nil || version != 3 {
-		t.Fatalf("schema version = %d, %v; want 3", version, err)
+	if err != nil || version != 5 {
+		t.Fatalf("schema version = %d, %v; want 5", version, err)
 	}
 	info, err := os.Stat(DBPath(dir))
 	if err != nil {
@@ -86,8 +86,8 @@ func TestOpenMintsEpochAndReopens(t *testing.T) {
 		t.Errorf("epoch changed on reopen: %q -> %q", epoch, s2.Epoch())
 	}
 	version, err = s2.SchemaVersion(context.Background())
-	if err != nil || version != 3 {
-		t.Errorf("schema version after reopen = %d, %v; want 3", version, err)
+	if err != nil || version != 5 {
+		t.Errorf("schema version after reopen = %d, %v; want 5", version, err)
 	}
 }
 
@@ -816,7 +816,7 @@ func TestQueriesListNotesSearchTagsLinksGraphStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Status: %v", err)
 	}
-	if st.Notes != 3 || st.Attachments != 0 || st.HeadSeq != 3 || st.SchemaVersion != 3 {
+	if st.Notes != 3 || st.Attachments != 0 || st.HeadSeq != 3 || st.SchemaVersion != 5 {
 		t.Fatalf("Status = %+v", st)
 	}
 }

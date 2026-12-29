@@ -1,5 +1,5 @@
 /**
- * The phone viewport while the software keyboard is open (D120, D122).
+ * The phone viewport while the software keyboard is open (D120, D123).
  *
  * iOS shrinks only the visual viewport; the layout viewport (and 100dvh) keeps its full screen height. This
  * module publishes the visible height so the capture sheet can fit it. The sheet hangs from the top, so a
