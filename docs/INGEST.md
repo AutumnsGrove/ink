@@ -191,6 +191,12 @@ re-send.
   both. A 409 is reported per item and leaves the note untouched; a 401 stops the run.
 - **Idempotence:** a re-export of unchanged data sends identical sections and the server answers
   `unchanged`; only changed regions become new versions.
+- **As built (2026-12-29):** Glimmer's r481.f8e2ea7 (`glimmer export -push` inside its container:
+  `cd ~/Glimmer && docker compose run --rm --no-deps --entrypoint /app/glimmer glimmer export -data /data -push`)
+  created its real library in the notebook as 6 notes under `Literature/Glimmer/`, one with highlights, all
+  attributed `ingest:glimmer`; a second and third run answered 6 `unchanged` with the cursor still. The
+  token is `GLIMMER_INGEST_TOKEN` in `~/Glimmer/.env` (label "the Glimmer box"), `GLIMMER_INGEST_URL`
+  `http://127.0.0.1:8902`.
 
 ### Harbor (next, not yet wired)
 

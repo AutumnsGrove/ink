@@ -27,9 +27,11 @@ Status: **`v1.0.0` released 2026-12-27** — live on the potato on port **8902**
 release cycle (S1, S9), the sync spike and data layer (X1, S3), writing on the Mac and the phone (S4, S4b,
 S6a, S8a, S8b), backups and the real vault import (S10, S3b), the good parts (S5 links and tags, S6b
 search, switcher, palette and meaning index, S7 the graph, S3c attachments, S11 ask your notes) and early
-desktop (S13: the mirror agent, the reader and Today + capture). `v0.1.0` was tagged 2026-12-24; `v1.0.0`
-is tagged on `3109759`, the commit the deployed image was built from. Next: the later phases (S12 ingest,
-S12b the capture door, the rest of S13). pi-review is installed on the repo.
+desktop (S13: the mirror agent, the reader and Today + capture), and S12 the ingest door (hashed per-service
+tokens, `docs/INGEST.md`, Glimmer wired and pushing its library into `Literature/Glimmer/`). `v0.1.0` was
+tagged 2026-12-24; `v1.0.0` is tagged on `3109759`, the commit the deployed image was built from. Next: the
+later phases (S12b the capture door, Harbor next on the ingest door, the rest of S13). pi-review is
+installed on the repo.
 
 ## How to run it
 
