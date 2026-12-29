@@ -2407,3 +2407,36 @@ approved frames. Web/PWA capture sheet only — the Mac InkyLetters capture foll
   once and inserts `![[name]]` at the caret, rendering inline through the existing live preview.
 - **Not this slice:** desktop capture, pasting an image from the clipboard, drag-and-drop, audio
   recording, and video resize handles in the capture sheet.
+
+## D120 — The capture sheet sits on the iPhone keyboard
+
+Settled 2026-12-28 from her report (qa round 49) that opening quick capture on her phone made the UI jump
+to the top of the screen and then crush down when the keyboard appeared.
+
+- **Cause.** The phone sheet was absolutely anchored to the bottom of a `100vh` layout viewport. iOS shrinks
+  only the visual viewport when its keyboard opens, so the sheet stayed laid out behind the keyboard and
+  Safari panned the whole page to reveal the focused field. Focusing during the slide-in animation, and
+  calling `focus()` without `preventScroll`, made that pan happen on open too.
+- **The visual viewport is published as CSS variables.** `web/src/lib/app/viewport.ts` listens to
+  `visualViewport` resize/scroll plus window resize, orientation, focusout and visibility, and updates
+  `--visual-height` and `--keyboard-inset` on `:root` (rAF-coalesced). The inset is the distance from the
+  visible bottom edge to the layout viewport's bottom, subtracting `visualViewport.offsetTop` so a fixed
+  sheet lands on the visible edge even if Safari has panned. Pinch zoom (`scale > 1.01`) and zero readings
+  are ignored.
+- **The phone sheet is fixed above the keyboard.** In `web/src/app.css` the `max-width: 760px` capture sheet is
+  `position: fixed; bottom: var(--keyboard-inset)` with
+  `max-height: min(88dvh, calc(var(--visual-height) - max(12px, var(--safe-top))))`, drops the
+  home-indicator padding while the keyboard is open, and keeps the sheet's own overflow contained. The
+  phone's `max-height` now follows the visible area instead of the full screen.
+- **No focus scroll and no Safari pre-focus pan.** Every CaptureSheet focus call (and returning focus to the
+  opener) passes `{ preventScroll: true }`. On a phone touch into the title or text box, and when the
+  sheet is opened from the tab bar or a ready session, `preLiftForKeyboard()` moves the sheet above a
+  remembered or estimated keyboard height before Safari's pre-focus visibility check runs; the real
+  `visualViewport` reading replaces the estimate, or clears it after 450 ms if no keyboard comes. Cold-start
+  capture does not pre-lift because there is no user gesture to raise the keyboard.
+- **No `interactive-widget`.** The meta viewport is unchanged: WebKit ignores `resizes-content` before iOS
+  27.3, and the 27.3 beta has an open bug (WebKit 332686) that makes the page slide and jump with it.
+- **Tests.** `web/src/lib/app/viewport.test.ts` covers the inset arithmetic (including pan, zoom and zero
+  readings), the estimate bounds, the tracker's published variables and pre-lift settling; CaptureSheet
+  unit tests pin `preventScroll` focus and pointerdown pre-lift; `web/e2e/phone.spec.ts` pins the sheet
+  sitting on the keyboard and staying inside the visual viewport.

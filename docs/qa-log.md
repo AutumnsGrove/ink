@@ -1002,3 +1002,17 @@ After both PRs went ready:
   as `r376.11ec6d2` — three live questions answered with cited sources, memory 8.7 MiB.
 
 → D119 deployed; S11 done and live.
+
+## Round 49 — 2026-12-28 — the capture sheet jumps with the keyboard
+
+Reported from her phone:
+
+> "so when i open ink on my phone, and i get into the quick capture box, it kind of like... the ui like
+> JUMPS up to the top of the screen, with the first box of the quick capture box being like all the way
+> at the top of the screen, and then the keyboard appearing jars it again to be like super crushed down
+> to the bottom. the navigation in the PWA feels kind of awful around that area. can we investigate and
+> see if we can make it feel a bit better? like a proper app? feel free to research online if u need"
+
+→ D120. The sheet was anchored to a full-height layout viewport while iOS shrank only the visual viewport
+and panned the page to reveal the focused field. It now tracks the visual viewport, sits on top of the
+keyboard, and pre-lifts without a focus scroll.

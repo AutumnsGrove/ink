@@ -10,6 +10,7 @@
   import { folderOf } from '../app/paths';
   import { applyTrigger, formatText, triggerInText, type TextCommand } from '../app/textedit';
   import { imageMediaType, MAX_ATTACHMENT_BYTES } from '../app/attachmentName';
+  import { preLiftForKeyboard, releasePreLift } from '../app/viewport';
   import type { LinkTrigger, PickerOption } from '../app/wiki';
   import { dismissal, swipeable } from '../gesture/touch';
   import CommandList from './CommandList.svelte';
@@ -143,7 +144,7 @@
       event.preventDefault();
       event.stopPropagation();
       text = '';
-      textareaEl?.focus();
+      focusBox();
     }
   }
 
@@ -252,7 +253,7 @@
     text = next.value;
     closePicker();
     await tick();
-    textareaEl?.focus();
+    focusBox();
     textareaEl?.setSelectionRange(next.caret, next.caret);
   }
 
@@ -303,7 +304,7 @@
     );
     text = out.value;
     await tick();
-    textareaEl?.focus();
+    focusBox();
     textareaEl?.setSelectionRange(out.start, out.end);
     syncPicker();
   }
@@ -359,7 +360,7 @@
     for (const p of photos) URL.revokeObjectURL(p.url);
     photos = [];
     closePicker();
-    textareaEl?.focus();
+    focusBox();
   }
   const todayPath = $derived(session.todayInfo?.path ?? 'today');
   const offline = $derived(session.syncDot === 'offline');
@@ -397,30 +398,36 @@
     });
   });
 
+  /** Focus without asking iOS to scroll the page (D120); the sheet itself sits above the keyboard. */
+  function focusBox(): void {
+    textareaEl?.focus({ preventScroll: true });
+  }
+
   onMount(() => {
     opener = document.activeElement as HTMLElement | null;
-    textareaEl?.focus();
+    focusBox();
   });
 
   onDestroy(() => {
     session.captureDraftDirty = false;
     clearPickerTimer();
+    releasePreLift();
     for (const p of photos) URL.revokeObjectURL(p.url);
-    opener?.focus?.();
+    opener?.focus({ preventScroll: true });
   });
 
   function pickDest(id: CaptureDest): void {
     session.rememberCaptureDest(id);
     folderOpen = false;
     error = null;
-    void textareaEl?.focus();
+    focusBox();
   }
 
   function pickFolder(next: string): void {
     session.captureFolder = next;
     folderOpen = false;
     error = null;
-    void textareaEl?.focus();
+    focusBox();
   }
 
   function snapshot(): Draft {
@@ -638,6 +645,7 @@
         autocomplete="off"
         bind:value={title}
         onfocus={() => closePicker()}
+        onpointerdown={() => preLiftForKeyboard()}
       />
     {/if}
     <textarea
@@ -650,7 +658,8 @@
       onkeydown={onTextKeydown}
       oninput={() => syncPicker()}
       onkeyup={() => syncPicker()}
-      onclick={() => syncPicker()}></textarea>
+      onclick={() => syncPicker()}
+      onpointerdown={() => preLiftForKeyboard()}></textarea>
 
     {#if pickerVisible && pickerTrigger}
       <LinkPicker

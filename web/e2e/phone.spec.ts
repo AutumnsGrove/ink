@@ -224,6 +224,33 @@ test.describe('the phone (S8b)', () => {
     expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(tabbarBox!.y + 0.5);
   });
 
+  test('the capture sheet sits on top of the software keyboard and stays inside the visual viewport', async ({
+    page,
+  }) => {
+    test.skip(!isPhone(page), 'phone layout only');
+    await page.goto('/');
+    const sheet = page.getByRole('dialog', { name: 'Quick capture' });
+    await expect(sheet).toBeVisible();
+    const viewportHeight = page.viewportSize()?.height ?? 0;
+    await page.evaluate(() => {
+      const root = document.documentElement.style;
+      root.setProperty('--keyboard-inset', '300px');
+      root.setProperty('--visual-height', '364px');
+    });
+    // The sheet's bottom settles on the keyboard instead of running underneath it.
+    await expect
+      .poll(async () => {
+        const box = await sheet.boundingBox();
+        return box ? Math.abs(box.y + box.height - (viewportHeight - 300)) : 999;
+      })
+      .toBeLessThanOrEqual(1);
+    const box = await sheet.boundingBox();
+    expect(box).not.toBeNull();
+    // Its top stays inside the visual viewport above the keyboard.
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.height).toBeLessThanOrEqual(364);
+  });
+
   test('the capture sheet and toast clear the bottom inset, and inputs do not trigger iOS zoom', async ({
     page,
   }) => {

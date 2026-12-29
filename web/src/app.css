@@ -34,6 +34,10 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+
+  /* The phone keyboard's geometry, published by trackViewport() (D120). */
+  --keyboard-inset: 0px;
+  --visual-height: 100dvh;
 }
 
 * {
@@ -1328,19 +1332,23 @@ pre.mermaid {
 }
 @media (max-width: 760px) {
   .capture-sheet {
+    position: fixed;
     top: auto;
-    bottom: 0;
+    /* Sit on the software keyboard instead of under it (D120); 0 when the keyboard is closed. */
+    bottom: var(--keyboard-inset);
     left: 0;
     right: 0;
     transform: none;
     width: auto;
-    max-height: 88dvh;
+    max-height: min(88dvh, calc(var(--visual-height) - max(12px, var(--safe-top))));
     border-radius: 20px 20px 0 0;
     border-bottom: 0;
-    padding-bottom: var(--safe-bottom);
+    /* The home-indicator inset is below the keyboard when the keyboard is open, so drop it then. */
+    padding-bottom: calc(var(--safe-bottom) - min(var(--safe-bottom), var(--keyboard-inset)));
     padding-left: var(--safe-left);
     padding-right: var(--safe-right);
     animation: from-below 200ms ease-out;
+    transition: bottom 120ms ease-out;
   }
 }
 .grab {
@@ -1399,8 +1407,10 @@ pre.mermaid {
 .capture-body {
   display: grid;
   gap: 10px;
+  min-height: 0;
   padding: 12px 16px 16px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .capture-title {
   width: 100%;

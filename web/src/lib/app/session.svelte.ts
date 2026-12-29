@@ -56,6 +56,7 @@ import {
 } from './wiki';
 import { addTag, FLEETING_TAG, isFleeting, noteTags, removeTag } from './tags';
 import { DraftStore } from './draft';
+import { preLiftForKeyboard } from './viewport';
 import { attachmentPath, imageMediaType, MAX_ATTACHMENT_BYTES } from './attachmentName';
 import { Trail, type Place } from '../gesture/trail';
 import { SvelteDate, SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -1944,6 +1945,7 @@ export class InkSession {
     if (dest) this.rememberCaptureDest(dest);
     else this.readCaptureDest();
     this.captureFolder = 'Inbox';
+    if (!this.captureOpen && this.ready) preLiftForKeyboard();
     this.captureGeneration += 1;
     this.captureOpen = true;
     void this.refreshToday();
@@ -1956,6 +1958,7 @@ export class InkSession {
   openCaptureIn(folder: string): void {
     this.captureDest = 'note';
     this.captureFolder = folder;
+    if (!this.captureOpen && this.ready) preLiftForKeyboard();
     this.captureGeneration += 1;
     this.captureOpen = true;
     void this.refreshToday();
