@@ -33,6 +33,7 @@ var generated = []string{"internal/store/db"}
 var floors = []floor{
 	{pkg: "internal/config", percent: 90},
 	{pkg: "internal/importer", percent: 90},
+	{pkg: "internal/ingest", percent: 90},
 	{pkg: "internal/cli", percent: 80},
 	{pkg: "internal/server", percent: 80},
 	{pkg: "internal/vault", percent: 80},

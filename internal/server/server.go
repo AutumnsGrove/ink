@@ -147,6 +147,7 @@ func New(version string, log *slog.Logger, static fs.FS, cfg config.Config, opts
 		s.mux.HandleFunc("GET /api/sync/since", s.handleSyncSince)
 		s.mux.HandleFunc("GET /api/sync/snapshot", s.handleSyncSnapshot)
 		s.mux.HandleFunc("POST /api/sync/push", s.handleSyncPush)
+		s.mux.HandleFunc("POST /api/ingest", s.handleIngest)
 	}
 	s.mux.Handle("GET /", s.staticHandler())
 	return s
@@ -190,8 +191,8 @@ func (s *Server) handleBusy(w http.ResponseWriter, _ *http.Request) {
 // serveHTTP applies the security/cache headers, then the route guards, then the mux.
 //
 //   - /healthz is exempt from Host, Origin and identity so probes and Meridian work.
-//   - /api/ingest skips the identity header (it uses a service bearer token in S12), still checks Host, accepts
-//     an absent Origin for server-to-server calls and refuses a mismatched one.
+//   - /api/ingest skips the identity header (it uses a hashed per-service bearer token, S12/D121), still
+//     checks Host, accepts an absent Origin for server-to-server calls and refuses a mismatched one.
 //   - everything else requires an allowlisted Host and the operator's Tailscale-User-Login; state-changing
 //     requests and WebSocket upgrades also require an Origin in the allowlist.
 func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
