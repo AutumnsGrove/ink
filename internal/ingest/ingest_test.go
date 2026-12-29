@@ -513,3 +513,52 @@ func FuzzFrontmatter(f *testing.F) {
 		_ = body
 	})
 }
+
+// A multi-line YAML value in her frontmatter may contain lines that look like `key: value`; indented lines
+// are part of the value, never a top-level key, so a re-send must keep the whole block verbatim even when
+// the "key" inside it is one the payload also writes (title, tags).
+func TestComposeSectionsKeepsIndentedFrontmatterLines(t *testing.T) {
+	body := sectionBody("summary", "A book.\n")
+	base := "---\ntitle: \"The Hobbit\"\n---\n" + body
+	head := "---\ntitle: \"The Hobbit\"\nher_notes: |\n  Some prose\n  title: my subtitle\n  more prose\n---\n" + body
+	plan := d41Apply(t, sectionBody("summary", "A new summary.\n"), nil)
+	got, err := plan.Compose(head, base, true)
+	if err != nil {
+		t.Fatalf("Compose: %v", err)
+	}
+	wantBlock := "her_notes: |\n  Some prose\n  title: my subtitle\n  more prose\n"
+	if !strings.Contains(got, wantBlock) {
+		t.Errorf("her multi-line frontmatter value was damaged:\n%s", got)
+	}
+	topLevelTitles := 0
+	for _, line := range strings.Split(got, "\n") {
+		if strings.HasPrefix(line, "title:") {
+			topLevelTitles++
+		}
+	}
+	if topLevelTitles != 1 {
+		t.Errorf("want one top-level title key, got %d:\n%s", topLevelTitles, got)
+	}
+	if !strings.HasPrefix(got, "---\ntitle: \"The Hobbit\"\naliases: []\n") {
+		t.Errorf("payload keys are not in the fixed order:\n%s", got)
+	}
+}
+
+// The same shape with a block list (`- item` lines that contain a colon) and a keyless first line: only
+// column 0 starts a block.
+func TestParseBlocksOnlyStartsAtColumnZero(t *testing.T) {
+	inner := "  first: indented first line\ntitle: \"T\"\ntags:\n  - a: b\n  - c\naliases: []"
+	blocks := parseBlocks(inner)
+	if len(blocks) != 4 {
+		t.Fatalf("blocks = %+v", blocks)
+	}
+	if blocks[0].Key != "" || !strings.Contains(blocks[0].Raw, "first: indented") {
+		t.Errorf("leading indented line block = %+v", blocks[0])
+	}
+	if blocks[1].Key != "title" || blocks[2].Key != "tags" || blocks[3].Key != "aliases" {
+		t.Errorf("keys = %q %q %q", blocks[1].Key, blocks[2].Key, blocks[3].Key)
+	}
+	if !strings.Contains(blocks[2].Raw, "\n  - a: b\n  - c\n") {
+		t.Errorf("indented list lines were split off the tags block: %q", blocks[2].Raw)
+	}
+}

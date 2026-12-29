@@ -233,9 +233,13 @@ func parseBlocks(inner string) []fmBlock {
 		raw := inner[i:end]
 		line := strings.TrimRight(strings.TrimSuffix(raw, "\n"), "\r")
 		key := ""
-		if k, _, cut := strings.Cut(line, ":"); cut {
-			if k = strings.TrimSpace(k); keyRE.MatchString(k) {
-				key = k
+		// only a line that starts at column 0 can name a key: an indented line belongs to the value above it
+		// (a multi-line scalar or block list may contain "name: value" text of its own)
+		if line != "" && line[0] != ' ' && line[0] != '\t' {
+			if k, _, cut := strings.Cut(line, ":"); cut {
+				if k = strings.TrimSpace(k); keyRE.MatchString(k) {
+					key = k
+				}
 			}
 		}
 		switch {
