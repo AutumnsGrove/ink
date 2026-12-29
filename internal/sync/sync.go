@@ -216,9 +216,13 @@ type Tx interface {
 	// FileFold returns the live file whose case-folded path equals fold, or nil (D62, G16).
 	FileFold(ctx context.Context, fold string) (*File, error)
 	NoteContent(ctx context.Context, hash string) (string, error)
-	// LastContentByDevice returns the content of the newest version of path attributed to device, or
-	// ("", false, nil) when that device has never written the path: the ingest door's merge base (D122).
-	LastContentByDevice(ctx context.Context, path, device string) (string, bool, error)
+	// IngestBase returns the marked sections device last sent for path (name to content) and whether it has
+	// written the path at all: the D41 merge base of the ingest door (D122), kept apart from the merged file
+	// so an edit she made to a section the service did not mention never becomes part of the base.
+	IngestBase(ctx context.Context, path, device string) (map[string]string, bool, error)
+	// SaveIngestBase records the marked sections device just sent for path, inside the same transaction as
+	// the note write (D122).
+	SaveIngestBase(ctx context.Context, path, device string, sections map[string]string, ts int64) error
 	Blob(ctx context.Context, hash string) (Blob, error)
 	Mutation(ctx context.Context, device string, id int64) (*Result, error)
 	LastMutationID(ctx context.Context, device string) (int64, error)

@@ -108,25 +108,18 @@ func parseSections(body, service string) ([]Section, error) {
 	return out, nil
 }
 
-// mergeSections merges incoming sections into head's body. base is the body of the last version this
-// service wrote, which is the three-way base for "did she edit this marked region". Everything in head
-// outside the replaced regions is copied through byte for byte, including other apps' sections.
-func mergeSections(head, base string, incoming []Section) (string, error) {
+// mergeSections merges incoming sections into head's body. base is what this service last sent per
+// section (name to content; nil when it never wrote the path) — the three-way base for "did she edit this
+// marked region". Everything in head outside the replaced regions is copied through byte for byte,
+// including other apps' sections.
+func mergeSections(head string, base map[string]string, incoming []Section) (string, error) {
 	headSpans, err := scanSections(head)
 	if err != nil {
 		return "", conflict("head_section_markup")
 	}
-	baseSpans, err := scanSections(base)
-	if err != nil {
-		return "", conflict("base_section_markup")
-	}
 	headIdx := make(map[string]int, len(headSpans))
 	for i, sp := range headSpans {
 		headIdx[sp.app+"\x00"+sp.name] = i
-	}
-	baseByKey := make(map[string]sectionSpan, len(baseSpans))
-	for _, sp := range baseSpans {
-		baseByKey[sp.app+"\x00"+sp.name] = sp
 	}
 
 	replace := make(map[int]string)
@@ -135,11 +128,11 @@ func mergeSections(head, base string, incoming []Section) (string, error) {
 		key := in.App + "\x00" + in.Name
 		if idx, ok := headIdx[key]; ok {
 			hs := headSpans[idx]
-			bs, hasBase := baseByKey[key]
+			baseContent, hasBase := base[in.Name]
 			switch {
 			case hs.content == in.Content:
 				// already what the service wants: nothing to change
-			case hasBase && hs.content == bs.content:
+			case hasBase && hs.content == baseContent:
 				replace[idx] = in.Content
 			default:
 				// she edited the marked region since the last send (or wrote into one this service
@@ -148,7 +141,7 @@ func mergeSections(head, base string, incoming []Section) (string, error) {
 			}
 			continue
 		}
-		if _, hasBase := baseByKey[key]; hasBase {
+		if _, hasBase := base[in.Name]; hasBase {
 			// the service wrote this region before and it is gone from the head: her deletion stands
 			return "", conflict("section_removed")
 		}

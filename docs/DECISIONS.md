@@ -2481,18 +2481,28 @@ Settled 2026-12-29 from qa round 50 (her answers), plus the calls the spec left 
   (`title`, `aliases`, `created`, `updated`, `tags`, `source_app`, `source_id`, `source_url`, `kind`,
   `deleted`, `export_version`, then extras sorted) with unknown existing keys preserved, and the body is
   merged by marked section: only `<!-- app:<service> section=<name> --> … <!-- /app -->` regions from the
-  payload replace the matching regions in the head; her text outside them is untouched. The base is the
-  last version this service wrote for the path. If she edited a marked section since that send (head
-  region differs from base and from the incoming region), or deleted a region the service had written, the
-  whole re-send is refused `409 conflict` and nothing is written; sections the service never wrote before
-  are appended at the end. `source_app` must equal the service and `source_id` must be present for D41
-  paths; `export_version` defaults to 1 and any other value is refused `400`.
+  payload replace the matching regions in the head; her text outside them is untouched. The merge base is
+  **per section**: migration `0005_ingest_base` records what the service last sent for each marked section
+  (`ingest_paths` remembers the device wrote the path, `ingest_sections` the service's own content per
+  section), saved in the same write transaction as the note. It is a cumulative map — a re-send that
+  mentions only `summary` keeps the highlights base the service last sent, never her edited highlights
+  from the merged file — so an edit she made in a section the service did not mention cannot be absorbed
+  into the base and overwritten by a later re-send of it. If she edited a marked section since that send
+  (head region differs from base and from the incoming region), or deleted a region the service had
+  written, the whole re-send is refused `409 conflict` and nothing is written; sections the service never
+  wrote before are appended at the end. The base and head are read inside `ApplyLocalComputed`'s write
+  transaction so two overlapping re-sends never decide against a stale base. `source_app` must equal the
+  service and `source_id` must be present for D41 paths; `export_version` defaults to 1 and any other value
+  is refused `400`.
 - **Default path and slug.** Without `path`, the canonical path is `services/<service>/<slug>.md`: the
   title lowercased, runs outside `a-z0-9` collapsed to `-`, trimmed, at most 80 characters, `untitled`
   when nothing is left (Harbor's export rule). The path is the item's identity for that default; an app
   with colliding titles or stable ids sends `path` (EXPORT.md's rule) — D41 paths are always explicit.
   `kind` slugs for `Saved/<kind-slug>/` follow EXPORT.md exactly (≤ 40 chars, `other` when empty).
-  `title` is required, at most 200 characters; `body` at most 1 MiB; `path` at most 512 bytes.
+  `title` is required, at most 200 characters; `body` at most 1 MiB; `path` at most 512 bytes. The
+  composed note is also checked against the vault's 1 MiB note cap (`sync.MaxNoteBytes`): a body at the
+  body limit plus the composed frontmatter, or a D41 merge over her preserved prose, is `413 too_large`
+  (`note_too_large`) and writes nothing.
 - **Response.** `200 {"path", "hash", "size", "result": "created"|"updated"|"unchanged"}`. The composed
   file for `services/` paths is frontmatter (`title` then metadata keys sorted) plus the body verbatim;
   for D41 paths it is the merged file described above. Frontmatter values may be strings, booleans,

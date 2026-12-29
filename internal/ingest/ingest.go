@@ -32,8 +32,12 @@ const (
 const (
 	MaxTitleChars = 200
 	MaxBodyBytes  = 1 << 20
-	MaxPathBytes  = vault.MaxPathBytes
-	MaxSlugChars  = 80
+	// MaxNoteBytes is the vault's note-content cap (docs/BUILD.md §6, the same as sync.MaxNoteBytes): a
+	// body at the limit plus the frontmatter composed here would otherwise make a note the sync layer
+	// refuses, so the composed bytes are checked too.
+	MaxNoteBytes = 1 << 20
+	MaxPathBytes = vault.MaxPathBytes
+	MaxSlugChars = 80
 	// MaxKindSlugChars is EXPORT.md's kind slug cap (D41).
 	MaxKindSlugChars = 40
 	// maxFrontmatterBytes bounds the composed frontmatter so a metadata map cannot grow a header without
@@ -293,38 +297,58 @@ func resolvePath(service, explicit, title string) (string, Mode, error) {
 }
 
 // Compose turns the plan into the note's exact bytes: head is the current live note (exists=false when
-// there is none) and base is the last version this service wrote for the path ("" when it never has).
-// A whole-file note is always replaced; a D41 note is merged and may answer ErrConflict, in which case
-// nothing must be written.
-func (p Plan) Compose(head, base string, exists bool) (string, error) {
+// there is none) and base is the marked sections this service last sent for the path — nil when it has
+// never written the path, a (possibly empty) map when it has, which is how a note it wrote that was
+// deleted is a conflict rather than a silent resurrection. A whole-file note is always replaced; a D41
+// note is merged and may answer ErrConflict, in which case nothing must be written. A composed note over
+// MaxNoteBytes is ErrTooLarge.
+func (p Plan) Compose(head string, base map[string]string, exists bool) (string, error) {
+	var out string
 	if p.Mode == WholeFile {
-		return frontmatterBlock(keysToBlocks(p.Keys)) + p.Body, nil
-	}
-	if !exists {
-		if base != "" {
+		out = frontmatterBlock(keysToBlocks(p.Keys)) + p.Body
+	} else if !exists {
+		if base != nil {
 			// she (or anything else) deleted a note this service had written: never silently resurrect it
 			return "", conflict("deleted")
 		}
-		return frontmatterBlock(keysToBlocks(p.Keys)) + composeSections("", p.Sections), nil
-	}
-	oldInner, headBody, ok := splitFrontmatter(head)
-	var oldBlocks []fmBlock
-	if ok {
-		oldBlocks = parseBlocks(oldInner)
+		out = frontmatterBlock(keysToBlocks(p.Keys)) + composeSections("", p.Sections)
 	} else {
-		headBody = head
+		oldInner, headBody, ok := splitFrontmatter(head)
+		var oldBlocks []fmBlock
+		if ok {
+			oldBlocks = parseBlocks(oldInner)
+		} else {
+			headBody = head
+		}
+		merged, err := mergeSections(headBody, base, p.Sections)
+		if err != nil {
+			return "", err
+		}
+		out = frontmatterBlock(mergeFrontmatter(p.Keys, oldBlocks)) + merged
 	}
-	baseBody := base
-	if inner, body, baseOK := splitFrontmatter(base); baseOK {
-		_ = inner
-		baseBody = body
+	if len(out) > MaxNoteBytes {
+		return "", fmt.Errorf("%w: note_too_large", ErrTooLarge)
 	}
-	merged, err := mergeSections(headBody, baseBody, p.Sections)
-	if err != nil {
-		return "", err
+	return out, nil
+}
+
+// NextBase is the cumulative merge base after a D41 send: every section this service has sent so far, with
+// this payload's sections replacing their older content. A section the payload did not mention keeps what
+// the service last sent for it, never her edited words from the merged note, so a later re-send of that
+// section still sees her edit and conflicts instead of overwriting it (D122). A whole-file plan has no
+// section base and returns nil.
+func (p Plan) NextBase(prev map[string]string) map[string]string {
+	if p.Mode != Sections {
+		return nil
 	}
-	blocks := mergeFrontmatter(p.Keys, oldBlocks)
-	return frontmatterBlock(blocks) + merged, nil
+	out := make(map[string]string, len(prev)+len(p.Sections))
+	for name, content := range prev {
+		out[name] = content
+	}
+	for _, s := range p.Sections {
+		out[s.Name] = s.Content
+	}
+	return out
 }
 
 func keysToBlocks(keys []KV) []fmBlock {

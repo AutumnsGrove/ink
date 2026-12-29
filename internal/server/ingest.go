@@ -61,18 +61,19 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The D41 merge base (the service's own last write to the path) and the live head are both read inside
-	// ApplyLocalComputed's write transaction, so two overlapping re-sends can never decide against a stale
-	// base: base, head and the composed write share one snapshot.
+	// The D41 merge base (the marked sections this service last sent, not the merged file) and the live
+	// head are both read inside ApplyLocalComputed's write transaction, and the new base is saved in the
+	// same transaction as the note write, so two overlapping re-sends can never decide against a stale base
+	// and her edits in unmentioned sections never become part of the base.
 	device := "ingest:" + service
 	composed := ""
-	outcome, hash, err := s.eng.ApplyLocalComputed(r.Context(), device, plan.Path, func(head sync.LocalHead) (string, error) {
+	outcome, hash, err := s.eng.ApplyLocalComputed(r.Context(), device, plan.Path, func(head sync.LocalHead) (string, map[string]string, error) {
 		content, composeErr := plan.Compose(head.Content, head.Base, head.Exists)
 		if composeErr != nil {
-			return "", composeErr
+			return "", nil, composeErr
 		}
 		composed = content
-		return content, nil
+		return content, plan.NextBase(head.Base), nil
 	})
 	if err != nil {
 		if writeIngestError(w, err) {
@@ -120,7 +121,7 @@ func writeIngestError(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, ingest.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", reasonToken(err, "conflict"))
 	case errors.Is(err, ingest.ErrTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "body too large")
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", reasonToken(err, "too large"))
 	default:
 		return false
 	}

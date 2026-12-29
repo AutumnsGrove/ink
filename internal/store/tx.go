@@ -101,23 +101,60 @@ func (t *txn) FileFold(ctx context.Context, fold string) (*sync.File, error) {
 	return f, nil
 }
 
-// LastContentByDevice returns the content of the newest version of path attributed to device, or
-// ("", false, nil) when that device has never written the path (the ingest door's merge base, D122).
-func (t *txn) LastContentByDevice(ctx context.Context, path, device string) (string, bool, error) {
-	var bytes []byte
-	err := t.tx.QueryRowContext(ctx, `
-		SELECT c.bytes FROM versions v
-		JOIN files f ON f.id = v.file_id
-		JOIN note_contents c ON c.hash = v.hash
-		WHERE f.path = ? AND v.device = ?
-		ORDER BY v.id DESC LIMIT 1`, path, device).Scan(&bytes)
+// IngestBase returns the marked sections device last sent for path (name to content) and whether it has
+// written the path at all (the ingest door's D41 merge base, D122).
+func (t *txn) IngestBase(ctx context.Context, path, device string) (map[string]string, bool, error) {
+	var owner string
+	err := t.tx.QueryRowContext(ctx, `SELECT device FROM ingest_paths WHERE path = ?`, path).Scan(&owner)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("store: last content by device: %w", err)
+		return nil, false, fmt.Errorf("store: ingest base: %w", err)
 	}
-	return string(bytes), true, nil
+	if owner != device {
+		// a path belongs to one service; another device has never written it as an ingest base
+		return nil, false, nil
+	}
+	rows, err := t.tx.QueryContext(ctx, `SELECT name, content FROM ingest_sections WHERE path = ?`, path)
+	if err != nil {
+		return nil, false, fmt.Errorf("store: ingest base: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var name, content string
+		if scanErr := rows.Scan(&name, &content); scanErr != nil {
+			return nil, false, fmt.Errorf("store: ingest base: %w", scanErr)
+		}
+		out[name] = content
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("store: ingest base: %w", err)
+	}
+	return out, true, nil
+}
+
+// SaveIngestBase records the marked sections device just sent for path (a cumulative map: every section the
+// service has sent, not only this request's), inside the caller's transaction so the base and the note
+// write commit together (D122).
+func (t *txn) SaveIngestBase(ctx context.Context, path, device string, sections map[string]string, ts int64) error {
+	if _, err := t.tx.ExecContext(ctx, `
+		INSERT INTO ingest_paths (path, device, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT(path) DO UPDATE SET device = excluded.device, updated_at = excluded.updated_at`,
+		path, device, ts); err != nil {
+		return fmt.Errorf("store: save ingest base: %w", err)
+	}
+	if _, err := t.tx.ExecContext(ctx, `DELETE FROM ingest_sections WHERE path = ?`, path); err != nil {
+		return fmt.Errorf("store: save ingest base: %w", err)
+	}
+	for name, content := range sections {
+		if _, err := t.tx.ExecContext(ctx,
+			`INSERT INTO ingest_sections (path, name, content) VALUES (?, ?, ?)`, path, name, content); err != nil {
+			return fmt.Errorf("store: save ingest base: %w", err)
+		}
+	}
+	return nil
 }
 
 func (t *txn) NoteContent(ctx context.Context, hash string) (string, error) {
