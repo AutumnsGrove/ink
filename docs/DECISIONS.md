@@ -2531,3 +2531,38 @@ the keyboard where she could not see it.
   at 46dvh, so an unreported keyboard cannot cover it; Save is sticky at the foot and the rest of the body
   scrolls. The header is tightened so Close fits a 390px screen.
 - **D120 otherwise stands:** focus passes `preventScroll`, and there is no `interactive-widget`.
+
+## D124 — Harbor on the ingest door: `harbor export --format notebook [--push]`
+
+Settled 2026-12-30 (qa round 52; the same calls are in Harbor's `docs/open-questions.md` §Q and
+`docs/plans/18-the-notebook-export.md`). Harbor is the second app wired to the ingest door (D122); the door
+side was already built. Harbor adapts in its own repo:
+
+- **Folders by kind.** `Literature/Harbor/<slug>.md` for things read, listened to or watched (`article`,
+  `book`, `paper`, `podcast`, `video`, `movie`); `Saved/<kind-slug>/<slug>.md` for every other kind
+  (`product`, `image`, `recipe`, `tweet`, `place`, `note`). EXPORT.md's "read or listened to" wording now
+  reads "read, listened to or watched". File stem is the title slug (≤ 80, `untitled`); a collision inside a
+  folder appends the short id (`-0190bbbb`), then the whole id; items are ordered by Harbor's `seq` so the
+  tree is deterministic and a path is stable.
+- **Frontmatter** in the shared fixed order, `source_url` when the item has a link, `deleted: true` for
+  soft-deleted items, and one Harbor key, `harbor_saved_at`.
+- **Sections** in this order, only when non-empty: `summary`, `notes` (her Harbor note), `content` (the
+  reader's markdown **only** — no extracted-text fallback: 132 videos carry raw YouTube page script as
+  extracted text, 78 MB), `highlights` (blockquote, `hl` id/colour comment, `stale=true` when detached, her
+  annotation as the paragraph after). Any line of a page's or highlight's words that would read as a marker
+  has its `<` written `&lt;`.
+- **The 1 MiB cap (judge call).** A note whose composed size would exceed `sync.MaxNoteBytes` is written
+  without its `content` section rather than truncated or refused on arrival (413); summary, note and
+  highlights still go. 2 items in the live library are affected.
+- **CLI.** `harbor export --out DIR --format notebook` writes the notes and a `manifest.json` (bytes +
+  sha256, new/empty dir only, staging + all-or-nothing rename); `harbor export --format notebook --push`
+  sends the same rendered notes to `POST /api/ingest`; both together does both. `notebook` is its own format,
+  given alone and not part of Harbor's `all`. Token `HARBOR_INGEST_TOKEN` (label "the Harbor box") and
+  `HARBOR_INGEST_URL` live in `~/Harbor/.env`; the push runs from a one-off `docker run --network host`
+  because Harbor's compose is bridge-networked. A 409 is reported per item and the run continues; a 401
+  stops the run and marks the rest not attempted; a cancelled context stops the run and returns the
+  interruption, never a batch of per-item failures.
+- **As built (2026-12-30):** Harbor `r637.6cec16d` (plan 18, PRs #199–#201); the `harbor` token is in
+  `~/Harbor/.env` (`HARBOR_INGEST_TOKEN`, label "the Harbor box", active); the library landed as 1,500 notes
+  1,265 under `Literature/Harbor/`, 235 under `Saved/` — attributed `ingest:harbor`, and
+  a re-run answers all 1,500 `unchanged`. See `docs/INGEST.md` for the numbers.

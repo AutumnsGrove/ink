@@ -20,8 +20,9 @@ These come from Harbor's export contract and apply to every app.
 
 ## One file per item
 
-Path in the vault: `Literature/<App>/<slug>.md` for things read or listened to (Harbor articles, Glimmer
-books). Harbor items that are not reading (recipes, products) go to `Saved/<kind-slug>/`, where the slug is the `kind` lowercased, with every run of characters outside `a-z0-9` collapsed to one `-`, trimmed of leading and trailing `-`, at most 40 characters, and `other` when nothing is left (so `product reviews` becomes `product-reviews`, `a/b` becomes `a-b`, and `..` becomes `other`). The result is always a single safe path segment. Collisions on a file name inside the folder append the short id. The file name is a slug of the
+Path in the vault: `Literature/<App>/<slug>.md` for things read, listened to or watched (Harbor articles,
+books, papers, podcasts, videos and films; Glimmer books). Harbor items of every other kind (products,
+images, recipes, tweets, places, notes) go to `Saved/<kind-slug>/`, where the slug is the `kind` lowercased, with every run of characters outside `a-z0-9` collapsed to one `-`, trimmed of leading and trailing `-`, at most 40 characters, and `other` when nothing is left (so `product reviews` becomes `product-reviews`, `a/b` becomes `a-b`, and `..` becomes `other`). The result is always a single safe path segment. Collisions on a file name inside the folder append the short id. The file name is a slug of the
 title, with the item's short id appended when two collide. The id, not the file name, is the identity.
 
 ### Frontmatter

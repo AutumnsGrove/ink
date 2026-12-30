@@ -1050,3 +1050,30 @@ Reported from her phone, with a screenshot:
 > at all"
 
 → D123. The phone sheet hangs from the top and no longer positions itself from the keyboard's height.
+
+## Round 52 — 2026-12-30 — the Harbor notebook export gate
+
+Presented the plan review for Harbor's half of the shared export shape (the second app on the ingest door,
+after Glimmer): the door already owns `Literature/Harbor/` and `Saved/`, and Harbor's export today writes
+`library.json` / `markdown/NNNN-slug.md` / `bookmarks.html` with no adapter for this shape. Live library at
+the time: 1,500 items (1,491 live, 9 soft-deleted) — article 762, video 431, product 211, paper 30, book 22,
+movie 14, image 11, podcast 6, recipe 5, tweet 3, place 3, note 2; 937 with reader markdown (19.5 MB),
+1,295 summaries, 383 notes, 268 highlights on 98 items, 2,194 tags, 0 media. Asked via qna:
+
+- **Which kinds go under `Literature/Harbor/`:** "Read, listen & watch" — article, book, paper, podcast,
+  video and movie; every other kind goes under `Saved/<kind-slug>/`.
+- **Which marked sections a note carries:** "All four" — summary, notes (her Harbor note), content
+  (reader markdown), highlights.
+- **How the export is reached on the CLI:** "A format on export" — `harbor export --format notebook
+  [--out DIR] [--push]`: one export command, one contract doc.
+- **How far the first rollout goes:** "Deploy and push all" — merge, deploy, mint the `harbor` token into
+  `~/Harbor/.env`, and push the whole library into the real vault.
+- **After staging the first export — does `content` fall back to the extracted text?** "Reader markdown
+  only": 132 videos carry the raw YouTube page script as their extracted text (78 MB), so the staged export
+  was 102 MB with the fallback against ~16 MB without it; `content` is the reader's markdown and nothing
+  else.
+
+Judge call recorded in D124: a note over the door's 1 MiB cap is written without its `content` section,
+never truncated (2 items have reader markdown over 900 KB).
+
+→ D124. Harbor PRs #199 (the export), #200 (reader markdown only).
