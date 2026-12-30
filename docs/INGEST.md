@@ -198,7 +198,46 @@ re-send.
   token is `GLIMMER_INGEST_TOKEN` in `~/Glimmer/.env` (label "the Glimmer box"), `GLIMMER_INGEST_URL`
   `http://127.0.0.1:8902`.
 
-### Harbor (next, not yet wired)
+### Harbor (second)
 
-D41's second app. It owns `Literature/Harbor/` (saved articles) and `Saved/<kind-slug>/` (recipes,
-products and the rest), same D41 shape. The adapter in Harbor's repo is a separate later PR.
+- **Token:** mint with `ingest-token … mint harbor` (label "the Harbor box"); the plaintext lives in
+  Harbor's own `~/Harbor/.env` as `HARBOR_INGEST_TOKEN` beside `HARBOR_INGEST_URL`
+  (`http://127.0.0.1:8902`, reached from a one-off `docker compose run --network host` on the potato).
+  Never in Inky's `.env`.
+- **Folders:** `Literature/Harbor/<slug>.md` for things read, listened to or watched (`article`, `book`,
+  `paper`, `podcast`, `video`, `movie`) and `Saved/<kind-slug>/<slug>.md` for every other kind (`product`,
+  `image`, `recipe`, `tweet`, `place`, `note`), D41 shape. The file stem is a slug of the item's title (at
+  most 80 characters, `untitled` when nothing is left); a collision inside a folder appends the item's
+  short id (`-0190bbbb`), then the whole id. Items go in Harbor's `seq` order, so the tree is
+  deterministic.
+- **Sections:** up to four, in this order, each only when it has words: `summary` (the model's), `notes`
+  (her own note on the item), `content` (the reader's markdown, falling back to the extracted text) and
+  `highlights` (each quote a blockquote, its `hl` comment with id and colour, `stale=true` on a detached
+  mark, her annotation as the paragraph after it). Any line of a page's or a highlight's words that would
+  read as a marker has its `<` written `&lt;`.
+- **Frontmatter:** the fixed key order, with `source_url` when the item has a link, and one app key,
+  `harbor_saved_at`. Soft-deleted items are sent with `deleted: true`.
+- **Exporter:** Harbor's `harbor export --format notebook` (Harbor's `docs/export.md`, plan 18):
+  `--out DIR` writes the notes and `manifest.json` into a new or empty directory (no network), `--push`
+  sends the same notes to `/api/ingest`, and `--out DIR --push` does both. A 409 is reported per item and
+  the run continues; a 401 stops the run; an interrupted run reports the interruption rather than a batch
+  of failed items. `notebook` is its own format, given alone and not part of Harbor's `all`.
+- **The 1 MiB note cap:** a Harbor note that would exceed it is written without its `content` section
+  rather than truncated; summary, note and highlights still go.
+- **Idempotence:** a re-export of unchanged data sends identical sections and the server answers
+  `unchanged`; only changed regions become new versions.
+
+- **As built (2026-12-30):** Harbor `r637.6cec16d` (image `sha256:4764bc21…`), plan 18 / PRs #199–#201.
+  The token was minted on the box (`ingest-token -label "the Harbor box" mint harbor`) and written straight
+  into `~/Harbor/.env` as `HARBOR_INGEST_TOKEN` beside `HARBOR_INGEST_URL=http://127.0.0.1:8902` (never
+  printed); the push ran from a snapshot copy of `pre-update.db` in a scratch directory through a one-off
+  `docker run --network host --env-file ~/Harbor/.env -e HARBOR_DATA_DIR=/data -v …:/data "$img" export
+  --format notebook --push` (Harbor's compose is bridge-networked, so host networking reaches Inky's
+  loopback). The staged export was 1,500 notes (18.1 MiB, largest 1,028,688 bytes under the 1 MiB cap; 936
+  with `content`, 1,295 `summary`, 383 `notes`, 98 `highlights`, no extracted-text fallback). The first
+  push created 1,496 notes and refused 4 `title_too_long` (Harbor titles over the door's 200 characters —
+  fixed in #201 by collapsing control characters and cutting to 200); after that deploy the push created
+  those 4 and answered 1,496 `unchanged`, and a third run answered all 1,500 `unchanged`. The vault now
+  holds 1,265 notes under `Literature/Harbor/`, 211 under `Saved/product/`, 11 `Saved/image/`, 5
+  `Saved/recipe/`, 3 `Saved/tweet/`, 3 `Saved/place/` and 2 `Saved/note/` (2,710 notes in total),
+  attributed `ingest:harbor`; doctor all checks passed.
