@@ -202,7 +202,8 @@ re-send.
 
 - **Token:** mint with `ingest-token … mint harbor` (label "the Harbor box"); the plaintext lives in
   Harbor's own `~/Harbor/.env` as `HARBOR_INGEST_TOKEN` beside `HARBOR_INGEST_URL`
-  (`http://127.0.0.1:8902`, reached from a one-off `docker compose run --network host` on the potato).
+  (`http://127.0.0.1:8902`, reached from a one-off `docker run --network host --env-file ~/Harbor/.env`
+  on the potato: Harbor's compose is bridge-networked).
   Never in Inky's `.env`.
 - **Folders:** `Literature/Harbor/<slug>.md` for things read, listened to or watched (`article`, `book`,
   `paper`, `podcast`, `video`, `movie`) and `Saved/<kind-slug>/<slug>.md` for every other kind (`product`,
@@ -211,7 +212,8 @@ re-send.
   short id (`-0190bbbb`), then the whole id. Items go in Harbor's `seq` order, so the tree is
   deterministic.
 - **Sections:** up to four, in this order, each only when it has words: `summary` (the model's), `notes`
-  (her own note on the item), `content` (the reader's markdown, falling back to the extracted text) and
+  (her own note on the item), `content` (the reader's markdown only — no extracted-text fallback, which
+  for a video page would be the raw page script) and
   `highlights` (each quote a blockquote, its `hl` comment with id and colour, `stale=true` on a detached
   mark, her annotation as the paragraph after it). Any line of a page's or a highlight's words that would
   read as a marker has its `<` written `&lt;`.
