@@ -682,10 +682,8 @@ func (a *Agent) pull(ctx context.Context, rep *Report) error {
 			if busy[e.Path] {
 				continue
 			}
-			if fsState, ok := a.state.Files[e.Path]; ok &&
-				fsState.LocalHash == e.HeadHash && fsState.HeadHash == e.HeadHash {
-				continue
-			}
+			// Fetch every head in the page: an earlier entry can move the path away from a hash the
+			// state had when the page was planned, and a later entry can bring it back.
 			need[e.HeadHash] = true
 		}
 		bodies, err := a.fetchBodies(ctx, sortedKeys(need))

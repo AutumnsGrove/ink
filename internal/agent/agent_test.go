@@ -300,6 +300,45 @@ func TestRemoteChangesPullDown(t *testing.T) {
 	}
 }
 
+func TestPullKeepsBodyForReturnToKnownHash(t *testing.T) {
+	ink := newTestInk(t, "epoch-one")
+	ink.push(t, sync.Op{Kind: sync.KindCreate, Path: "note.md", Content: "base\n"})
+	folder := filepath.Join(t.TempDir(), "InkVault")
+	a, newErr := New(testConfig(ink.srv.URL, folder), t.TempDir())
+	if newErr != nil {
+		t.Fatalf("new agent: %v", newErr)
+	}
+	defer func() { _ = a.Close() }()
+	ctx := context.Background()
+	if _, err := a.Sync(ctx); err != nil {
+		t.Fatalf("first sync: %v", err)
+	}
+	snap, _ := ink.engine.Snapshot(ctx, "")
+	baseHash := snap.Files[0].HeadHash
+	ink.push(t, sync.Op{Kind: sync.KindUpdate, Path: "note.md", BaseHash: baseHash, Content: "changed\n"})
+	snap, _ = ink.engine.Snapshot(ctx, "")
+	changedHash := snap.Files[0].HeadHash
+	// Two updates in one pull: away from base, then back to base. The state already matches the
+	// final hash when the page is planned, but the earlier update moves it away first.
+	ink.push(t, sync.Op{Kind: sync.KindUpdate, Path: "note.md", BaseHash: changedHash, Content: "base\n"})
+	rep, err := a.Sync(ctx)
+	if err != nil {
+		t.Fatalf("pull sync: %v", err)
+	}
+	if rep.Pulled != 2 {
+		t.Fatalf("pulled = %d, want 2", rep.Pulled)
+	}
+	if rep.Conflicts != 0 {
+		t.Fatalf("conflicts = %d, want 0", rep.Conflicts)
+	}
+	if got := readFile(t, filepath.Join(folder, "note.md")); got != "base\n" {
+		t.Fatalf("note.md = %q, want base", got)
+	}
+	if got := a.Status().Conflicts; got != 0 {
+		t.Fatalf("status conflicts = %d, want 0", got)
+	}
+}
+
 func TestConflictKeepsBothSides(t *testing.T) {
 	ink := newTestInk(t, "epoch-one")
 	ink.push(t, sync.Op{Kind: sync.KindCreate, Path: "note.md", Content: "base"})
@@ -344,8 +383,16 @@ func TestConflictKeepsBothSides(t *testing.T) {
 	if got, ok := ink.content(t, copyName); !ok || got != "local words" {
 		t.Fatalf("conflict copy on server = %q, %v", got, ok)
 	}
-	if a.Status().Conflicts != 1 {
-		t.Fatalf("conflict notices = %d, want 1", a.Status().Conflicts)
+	st := a.Status()
+	if st.Conflicts != 1 {
+		t.Fatalf("conflict notices = %d, want 1", st.Conflicts)
+	}
+	if len(st.ConflictItems) != 1 || st.ConflictItems[0].Path != "note.md" || st.ConflictItems[0].CopyPath == "" {
+		t.Fatalf("conflict items = %+v, want note.md with its copy path", st.ConflictItems)
+	}
+	a.ClearConflicts()
+	if st := a.Status(); st.Conflicts != 0 || len(st.ConflictItems) != 0 {
+		t.Fatalf("cleared status = %+v, want no conflicts", st)
 	}
 }
 

@@ -1,12 +1,22 @@
 import AppKit
 import Foundation
 
+struct ConflictItem: Decodable, Equatable {
+    var path: String
+    var copy_path: String?
+    var kind: String?
+    var reason: String?
+    var message: String?
+    var at: Int64?
+}
+
 struct AgentStatus: Decodable {
     var state: String?
     var message: String?
     var uploading: Int?
     var downloading: Int?
     var conflicts: Int?
+    var conflict_items: [ConflictItem]?
     var last_sync_at: Int64?
     var last_error: String?
     var paused: Bool?
@@ -34,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var errorItem: NSMenuItem!
     private var pauseItem: NSMenuItem!
     private var conflictItem: NSMenuItem!
+    private var conflictMenu: NSMenu!
+    private var conflictTargets: [URL] = []
+    private var conflictKey = ""
     private var loginItem: NSMenuItem!
 
     private var agentProcess: Process?
@@ -91,8 +104,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pauseItem.target = self
         menu.addItem(pauseItem)
 
-        conflictItem = NSMenuItem(title: "Dismiss conflict notice", action: #selector(dismissConflicts), keyEquivalent: "")
-        conflictItem.target = self
+        conflictItem = NSMenuItem(title: "Conflicts", action: nil, keyEquivalent: "")
+        conflictMenu = NSMenu()
+        conflictItem.submenu = conflictMenu
         conflictItem.isHidden = true
         menu.addItem(conflictItem)
 
@@ -250,7 +264,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         pauseItem?.title = paused ? "Resume" : "Pause"
         conflictItem?.isHidden = conflicts == 0
-        conflictItem?.title = "Dismiss conflict notice (\(conflicts))"
+        conflictItem?.title = "Conflicts (\(conflicts))"
+        let items = st?.conflict_items ?? []
+        renderConflicts(items, count: conflicts)
+    }
+
+    private func renderConflicts(_ items: [ConflictItem], count: Int) {
+        guard let conflictMenu else { return }
+        let key = "\(count)|" + items.map {
+            "\($0.path)|\($0.copy_path ?? "")|\($0.message ?? "")"
+        }.joined(separator: "\n")
+        guard key != conflictKey || conflictMenu.items.isEmpty else { return }
+        conflictKey = key
+        conflictMenu.removeAllItems()
+        conflictTargets = []
+        if items.isEmpty {
+            let unknown = NSMenuItem(title: "No details reported", action: nil, keyEquivalent: "")
+            unknown.isEnabled = false
+            conflictMenu.addItem(unknown)
+        } else {
+            for item in items {
+                let title = item.message.map { "\(item.path) — \($0)" } ?? item.path
+                let entry = NSMenuItem(title: title, action: #selector(revealConflict(_:)), keyEquivalent: "")
+                entry.target = self
+                conflictTargets.append(conflictURL(for: item))
+                entry.tag = conflictTargets.count - 1
+                conflictMenu.addItem(entry)
+            }
+        }
+        conflictMenu.addItem(.separator())
+        let dismiss = NSMenuItem(
+            title: "Dismiss conflict notices (\(count))",
+            action: #selector(dismissConflicts),
+            keyEquivalent: ""
+        )
+        dismiss.target = self
+        conflictMenu.addItem(dismiss)
+    }
+
+    private func conflictURL(for item: ConflictItem) -> URL {
+        let relative = (item.copy_path?.isEmpty == false ? item.copy_path! : item.path)
+        return mirrorFolder().appendingPathComponent(relative)
+    }
+
+    @objc private func revealConflict(_ sender: NSMenuItem) {
+        guard sender.tag >= 0, sender.tag < conflictTargets.count else { return }
+        let url = conflictTargets[sender.tag]
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            return
+        }
+        let parent = url.deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: parent.path) {
+            NSWorkspace.shared.open(parent)
+        } else {
+            openFolder()
+        }
     }
 
     private func detailLine(for st: AgentStatus?) -> String {
@@ -316,6 +385,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func dismissConflicts() {
         sendControl("clear-conflicts")
         status?.conflicts = 0
+        status?.conflict_items = nil
         renderStatus()
     }
 
