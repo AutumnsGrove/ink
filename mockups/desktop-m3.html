@@ -255,7 +255,7 @@ Three things I want the desktop app to get right:
 
 <!-- 3. New note folder picker open -->
 <section class="variant">
-  <div class="variant-label"><b>3 · New note — folder picker open</b><span>the folder chip lists Inbox plus every existing folder (and that list re-reads the vault as it grows); new folders come from a path in the title, like the web</span></div>
+  <div class="variant-label"><b>3 · New note — folder picker open</b><span>the folder chip lists `(top level)` and Inbox plus every existing folder (D96: the root is always offered); new folders come from a path in the title, like the web</span></div>
   <div class="frame">
     <div class="traffic"><i></i><i></i><i></i></div>
     <aside class="sidebar">
@@ -302,11 +302,12 @@ Three things I want the desktop app to get right:
           <div class="meta">
             <span class="chip" style="border-color: var(--accent-line); color: var(--accent)">▱ Inbox ▾</span>
             <div class="fmenu">
+              <div class="frow">▱ (top level)</div>
               <div class="frow on">✓ Inbox</div>
-              <div class="frow">▱ Notes</div>
               <div class="frow">▱ Journal</div>
               <div class="frow">▱ Journal/2026</div>
               <div class="frow">▱ Literature</div>
+              <div class="frow">▱ Notes</div>
               <div class="fhint">New folders: type a path in the title, such as Ideas/Drafts/Name.</div>
             </div>
           </div>
