@@ -220,16 +220,21 @@ final class ReaderModel: ObservableObject {
     }
 
     func run() async {
-        reloadNotes()
+        await MainActor.run { reloadNotes() }
         while !Task.isCancelled {
-            status = AgentStatus.load(from: AgentStatus.defaultStatusURL)
-            if tick % 5 == 0 {
-                reloadNotes()
-                dailySettings = Daily.loadSettings(using: reader)
+            // The poll touches @Published state and AppKit, so it always hops to the main actor. SwiftUI's
+            // `.task` can resume on the cooperative pool; mutating the model there rebuilt the main menu
+            // off the main thread and aborted in AppKit (fix for the 2026-12-30 crash).
+            await MainActor.run {
+                self.status = AgentStatus.load(from: AgentStatus.defaultStatusURL)
+                if self.tick % 5 == 0 {
+                    self.reloadNotes()
+                    self.dailySettings = Daily.loadSettings(using: self.reader)
+                }
+                self.today = Daily.computeToday(now: Date(), settings: self.dailySettings)
+                self.refreshSelectedFromDisk()
+                self.tick += 1
             }
-            today = Daily.computeToday(now: Date(), settings: dailySettings)
-            refreshSelectedFromDisk()
-            tick += 1
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
     }

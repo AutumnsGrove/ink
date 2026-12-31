@@ -2625,3 +2625,17 @@ Settled while building the first M3 slice designed in D125.
 - **Pure rules:** `CaptureDestination` (New note, Fleeting, Today in web pill order),
   `Capture.frontmatterPrefix`, `NoteEditor.decide` and `NoteEditor.conflictCopyPath` live in
   `InkyLettersCore` with Swift Testing checks; `test.sh` runs 69 tests.
+
+## D127 — The desktop poll runs on the main actor
+
+Settled 2026-12-30 from her report ("it crashed!") right after the M3a editor opened. The crash report
+(`InkyLetters-2026-12-30-213011.ips`) aborted on AppKit's `NSMenu itemArray` assertion inside
+`AppDelegate.makeMainMenu`, reached because `ReaderModel.status` was set off the main thread:
+`ReaderModel.run()` (started by SwiftUI's `.task`) can resume on the cooperative pool, and the new
+`.commands` menu group made SwiftUI rebuild the main menu on that graph change.
+
+- **Fix:** the poll body now hops to `MainActor` (`await MainActor.run { ... }`) each tick; every other
+  model mutation already ran on the main queue (key monitor, debounce timers, window close and terminate
+  observers).
+- **Verified:** rebuilt and relaunched; still running after the check window with no new crash report;
+  `test.sh` still passes 69 tests and `build.sh` rebuilt the bundle.
