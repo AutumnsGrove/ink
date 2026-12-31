@@ -197,12 +197,8 @@ public enum VaultLinks {
                 continue
             }
             if c == "[" {
-                if let hit = mdlinkTarget(chars, from: i + 1) {
-                    if let raw = hit.raw {
-                        add(NoteLink(raw: raw, kind: .mdlink))
-                        i = hit.end
-                        continue
-                    }
+                if let hit = mdlinkTarget(chars, from: i + 1), let raw = hit.raw {
+                    add(NoteLink(raw: raw, kind: .mdlink))
                     i = hit.end
                     continue
                 }
@@ -737,11 +733,10 @@ public enum LinkTriggerFinder {
     }
 
     private static func trimLineEnding(_ line: String) -> String {
-        var chars = Array(line)
-        while let last = chars.last, last == "\n" || last == "\r" { chars.removeLast() }
-        // CRLF is one grapheme Character in Swift; strip it too.
-        if let last = chars.last, last == "\r\n" { chars.removeLast() }
-        return String(chars)
+        if line.hasSuffix("\r\n") || line.hasSuffix("\n") || line.hasSuffix("\r") {
+            return String(line[..<line.index(line.endIndex, offsetBy: -1)])
+        }
+        return line
     }
 
     private static func fenceOpen(_ line: String) -> (Character, Int)? {

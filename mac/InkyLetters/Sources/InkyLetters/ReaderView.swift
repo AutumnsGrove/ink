@@ -81,6 +81,10 @@ final class ReaderModel: ObservableObject {
 
     @Published var editing = false
     @Published var draft = ""
+    @Published var linksPanelOpen = false
+    @Published var outgoingLinks: [OutgoingLink] = []
+    @Published var backlinks: [Backlink] = []
+    @Published var linksRevision = 0
     @Published var noteSave: SaveWord = .saved
     @Published var noteConflict: DiskConflict?
     @Published var noteError: String?
@@ -244,6 +248,8 @@ final class ReaderModel: ObservableObject {
             loadError = nil
             if let selectedPath, !notes.contains(where: { $0.path == selectedPath }), dailyDate == nil, !editing {
                 select(nil)
+            } else {
+                refreshLinks()
             }
         } catch {
             loadError = error.localizedDescription
@@ -277,6 +283,7 @@ final class ReaderModel: ObservableObject {
             readError = error.localizedDescription
         }
         pushRecent(path)
+        refreshLinks()
         if edit, readError == nil {
             beginEditing()
         }
@@ -304,7 +311,9 @@ final class ReaderModel: ObservableObject {
         selectedPath = Daily.dailyPath(date)
         readError = nil
         content = ""
+        linksPanelOpen = false
         loadDailyContent()
+        refreshLinks()
         if notes.contains(where: { $0.path == selectedPath }) {
             pushRecent(Daily.dailyPath(date))
         }
@@ -384,6 +393,130 @@ final class ReaderModel: ObservableObject {
                 return a.isEmpty && !b.isEmpty
             }
             return a.localizedStandardCompare(b) == .orderedAscending
+        }
+    }
+
+    // MARK: - Links and backlinks (M3b, D89, D129)
+
+    /// The open note as the vault list would hold it right now, with aliases and links parsed from the
+    /// live bytes (draft while editing).
+    private func liveSelectedNote() -> NoteSummary? {
+        guard let path = selectedPath, dailyDate == nil else { return nil }
+        let text = editing ? draft : content
+        let parsed = VaultLinks.parse(text)
+        let base = notes.first(where: { $0.path == path })
+        return NoteSummary(
+            path: path,
+            title: VaultReader.title(for: path),
+            folder: VaultReader.folder(for: path),
+            modifiedAt: base?.modifiedAt ?? Date(),
+            tags: TagParser.tags(in: text),
+            aliases: parsed.aliases,
+            links: parsed.links
+        )
+    }
+
+    func liveResolver() -> LinkResolver {
+        var all = notes
+        if let live = liveSelectedNote(), let index = all.firstIndex(where: { $0.path == live.path }) {
+            all[index] = live
+        }
+        return LinkResolver(notes: all)
+    }
+
+    func resolveLinkTarget(_ raw: String, sourcePath: String? = nil) -> String? {
+        liveResolver().resolve(sourcePath: sourcePath ?? selectedPath ?? "", raw: raw)
+    }
+
+    func refreshLinks() {
+        guard let path = selectedPath, dailyDate == nil else {
+            if !outgoingLinks.isEmpty || !backlinks.isEmpty {
+                outgoingLinks = []
+                backlinks = []
+                linksRevision += 1
+            }
+            return
+        }
+        let resolver = liveResolver()
+        let text = editing ? draft : content
+        let freshOutgoing = VaultLinks.outgoing(content: text, sourcePath: path, resolver: resolver)
+        var others = notes.filter { $0.path != path }
+        if let live = liveSelectedNote() { others.append(live) }
+        let freshBacklinks = VaultLinks.backlinks(target: path, notes: others, resolver: resolver)
+        if freshOutgoing != outgoingLinks || freshBacklinks != backlinks {
+            outgoingLinks = freshOutgoing
+            backlinks = freshBacklinks
+            linksRevision += 1
+        }
+    }
+
+    func toggleLinksPanel() {
+        guard selectedPath != nil, dailyDate == nil else { return }
+        linksPanelOpen.toggle()
+        if linksPanelOpen { refreshLinks() }
+    }
+
+    func closeLinksPanel() {
+        linksPanelOpen = false
+    }
+
+    /// Follows a link from Reading or the Links panel; a dangling target creates its note (D89).
+    func followLink(raw: String, sourcePath: String? = nil) {
+        let source = sourcePath ?? selectedPath ?? ""
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let match = resolveLinkTarget(clean, sourcePath: source) {
+            select(match)
+            return
+        }
+        switch LinkCreate.createTarget(raw: clean, sourcePath: source) {
+        case .failed:
+            return
+        case .ok(let path, _, _):
+            let folded = path.precomposedStringWithCanonicalMapping.lowercased()
+            if let existing = notes.first(where: {
+                $0.path.precomposedStringWithCanonicalMapping.lowercased() == folded
+            }) {
+                select(existing.path)
+                return
+            }
+            do {
+                try VaultWriter(root: reader.root).create(path: path, content: "")
+                reloadNotes()
+                select(path, edit: true)
+            } catch WriterError.exists {
+                reloadNotes()
+                if notes.contains(where: { $0.path == path }) { select(path) }
+            } catch {
+                readError = error.localizedDescription
+            }
+        }
+    }
+
+    func linkPickerOptions(query: String) -> [LinkPickerOption] {
+        LinkPicker.options(
+            query: query,
+            notes: notes,
+            recentPaths: liveRecents.map(\.path),
+            sourcePath: selectedPath ?? ""
+        )
+    }
+
+    /// Creates the note the picker's Create row names and returns the insert text (no navigation, D89).
+    func createLinkedNoteForPicker(raw: String) -> String? {
+        switch LinkCreate.createTarget(raw: raw, sourcePath: selectedPath ?? "") {
+        case .failed:
+            return nil
+        case .ok(let path, _, let target):
+            if !notes.contains(where: { $0.path == path }) {
+                do {
+                    try VaultWriter(root: reader.root).create(path: path, content: "")
+                    reloadNotes()
+                    refreshLinks()
+                } catch {
+                    return nil
+                }
+            }
+            return target
         }
     }
 
@@ -480,6 +613,7 @@ final class ReaderModel: ObservableObject {
             if noteConflict != nil || noteError != nil { return }
             editing = false
             content = noteBase
+            refreshLinks()
         }
     }
 
@@ -499,6 +633,7 @@ final class ReaderModel: ObservableObject {
         noteSave = .saved
         discardEditsArmed = false
         editing = true
+        refreshLinks()
     }
 
     func setDraft(_ text: String) {
@@ -557,6 +692,7 @@ final class ReaderModel: ObservableObject {
                 content = newText
                 noteSave = .saved
                 noteError = nil
+                refreshLinks()
             } catch {
                 noteError = error.localizedDescription
                 noteSave = .unsaved
@@ -568,6 +704,7 @@ final class ReaderModel: ObservableObject {
             noteSave = .saved
             noteConflict = nil
             noteError = nil
+            refreshLinks()
             if diskContent == nil { reloadNotes() }
         case .conflict(let diskContent):
             cancelNoteSave()
@@ -1362,6 +1499,14 @@ struct ReaderView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if model.linksPanelOpen, model.dailyDate == nil, model.selectedPath != nil {
+                Color.black.opacity(0.35)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.closeLinksPanel() }
+                LinksPanelView(model: model)
+                    .frame(width: 360)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            }
             if model.captureOpen {
                 Color.black.opacity(0.62)
                     .contentShape(Rectangle())
@@ -1409,10 +1554,16 @@ struct ReaderView: View {
                 )
             }
             if model.editing {
-                NoteTextEditor(text: Binding(
-                    get: { model.draft },
-                    set: { model.setDraft($0) }
-                ))
+                NoteTextEditor(
+                    text: Binding(
+                        get: { model.draft },
+                        set: { model.setDraft($0) }
+                    ),
+                    picker: LinkPickerHandlers(
+                        options: { [weak model] query in model?.linkPickerOptions(query: query) ?? [] },
+                        create: { [weak model] raw in model?.createLinkedNoteForPicker(raw: raw) }
+                    )
+                )
                 .frame(maxWidth: 680, maxHeight: .infinity)
                 .padding(.horizontal, 32)
                 .padding(.top, 28)
@@ -1425,22 +1576,74 @@ struct ReaderView: View {
                     .foregroundStyle(Color.inkAlert)
                     .padding(24)
             } else {
-                ScrollView {
-                    Text(markdownAttributed(model.content))
-                        .tint(Color.inkAccent)
-                        .font(.system(size: 17, design: .serif))
-                        .lineSpacing(6)
-                        .foregroundStyle(Color.inkText)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: 680, alignment: .leading)
-                        .padding(.horizontal, 32)
-                        .padding(.top, 28)
-                        .padding(.bottom, 40)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
+                NoteReadingView(
+                    content: model.content,
+                    sourcePath: path,
+                    revision: model.linksRevision,
+                    resolve: { raw in model.resolveLinkTarget(raw, sourcePath: path) },
+                    onOpen: { raw, _ in model.followLink(raw: raw, sourcePath: path) }
+                )
+                .frame(maxWidth: 680, maxHeight: .infinity)
+                .padding(.horizontal, 32)
+                .padding(.top, 28)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
+            linksFooter
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// The hairline Links footer (D129): the web's button with the backlink count opens the panel, and
+    /// the backlink chips sit on the strip below.
+    private var linksFooter: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Color.inkRule).frame(height: 1)
+            HStack(spacing: 8) {
+                Button {
+                    model.toggleLinksPanel()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "link")
+                            .font(.system(size: 11))
+                        Text("\(model.backlinks.count) \(model.backlinks.count == 1 ? "backlink" : "backlinks")")
+                            .font(.system(size: 12.5))
+                    }
+                    .foregroundStyle(Color.inkDim)
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Links, \(model.backlinks.count) backlinks")
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 5)
+            if !model.backlinks.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.backlinks) { back in
+                            Button {
+                                model.select(back.path)
+                            } label: {
+                                Text(back.title)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.inkDim)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .frame(minHeight: 26)
+                                    .background(Capsule().fill(Color.inkSunk))
+                                    .overlay(Capsule().stroke(Color.inkRuleStrong, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                }
+                .padding(.bottom, 8)
+            }
+        }
+        .background(Color.inkRaised)
     }
 
     private var emptyState: some View {
@@ -1457,13 +1660,6 @@ struct ReaderView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-}
-
-func markdownAttributed(_ raw: String) -> AttributedString {
-    let options = AttributedString.MarkdownParsingOptions(
-        interpretedSyntax: .inlineOnlyPreservingWhitespace
-    )
-    return (try? AttributedString(markdown: raw, options: options)) ?? AttributedString(raw)
 }
 
 private struct EmptyHint: View {

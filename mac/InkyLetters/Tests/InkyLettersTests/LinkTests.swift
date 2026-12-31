@@ -289,3 +289,40 @@ private func note(_ path: String) -> NoteSummary {
         #expect(LinkPicker.insertion(trigger: embed, insert: "pic.png", alreadyClosed: false) == "![[pic.png]]")
     }
 }
+
+@Suite struct ReadingMarkupTests {
+    @Test func rewritesWikilinksAsInkNoteLinks() throws {
+        let out = ReadingMarkup.markdown("See [[Reading list]], [[Notes/Reading|that one]] and [[Note#Heading]].")
+        #expect(out.contains("[Reading list](inknote://open?target=Reading%20list)"))
+        #expect(out.contains("[that one](inknote://open?target=Notes/Reading)"))
+        #expect(out.contains("[Note](inknote://open?target=Note&heading=Heading)"))
+    }
+
+    @Test func leavesCodeFrontmatterAndAttachmentEmbedsAlone() {
+        let source = """
+        ---
+        aliases: [[x]]
+        ---
+        A `[[inline]]` and [[Real]].
+        ```
+        [[fenced]]
+        ```
+        ![[img.png]] and ![[Note]]
+        """
+        let out = ReadingMarkup.markdown(source)
+        #expect(out.contains("aliases: [[x]]"))
+        #expect(out.contains("`[[inline]]`"))
+        #expect(out.contains("[[fenced]]"))
+        #expect(out.contains("[Real](inknote://open?target=Real)"))
+        #expect(out.contains("![[img.png]]"))
+        #expect(out.contains("[Note](inknote://open?target=Note)"))
+    }
+
+    @Test func parsesTheInkNoteURLBack() throws {
+        let url = try #require(ReadingMarkup.noteURL(target: "Notes/Reading list", heading: "Books"))
+        let parsed = try #require(ReadingMarkup.parseNoteURL(url))
+        #expect(parsed.target == "Notes/Reading list")
+        #expect(parsed.heading == "Books")
+        #expect(ReadingMarkup.parseNoteURL(URL(string: "https://example.com")!) == nil)
+    }
+}
