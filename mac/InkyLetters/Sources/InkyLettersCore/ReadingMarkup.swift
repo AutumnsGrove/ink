@@ -11,6 +11,7 @@ public enum ReadingMarkup {
         var out = ""
         var fence: (Character, Int)?
         var inFrontmatter = false
+        let closedFrontmatter = hasClosedFrontmatter(ns)
         var lineIndex = 0
         var pos = 0
         while pos < ns.length {
@@ -21,7 +22,7 @@ public enum ReadingMarkup {
                 pos = NSMaxRange(lineRange)
                 lineIndex += 1
             }
-            if lineIndex == 0 && body == "---" {
+            if lineIndex == 0 && body == "---" && closedFrontmatter {
                 inFrontmatter = true
                 out += rawLine
                 continue
@@ -153,7 +154,32 @@ public enum ReadingMarkup {
         guard let url = noteURL(target: target, heading: heading) else { return (rawToken, end) }
         let display = (alias?.isEmpty == false ? alias : nil) ?? target
         let escaped = escapeLabel(display)
-        return ("[\(escaped)](\(url.absoluteString))", end)
+        // Parentheses are legal in a URL but structural in a markdown link destination; encode them so an
+        // unbalanced `[[Smile :)]]` still parses as one link.
+        let destination = url.absoluteString
+            .replacingOccurrences(of: "(", with: "%28")
+            .replacingOccurrences(of: ")", with: "%29")
+        return ("[\(escaped)](\(destination))", end)
+    }
+
+    /// True when the content starts with a `---` line and a closing `---`/`...` fence follows; an unclosed
+    /// block is body text, matching `VaultLinks.parse` and Go's `splitFrontmatter` (docs/BUILD.md §3).
+    private static func hasClosedFrontmatter(_ ns: NSString) -> Bool {
+        guard ns.hasPrefix("---\n") || ns.hasPrefix("---\r\n") else { return false }
+        guard let firstNewline = ns.range(of: "\n").location as Int?, firstNewline != NSNotFound else {
+            return false
+        }
+        var pos = firstNewline + 1
+        while pos < ns.length {
+            let range = ns.lineRange(for: NSRange(location: pos, length: 0))
+            if range.length == 0 { break }
+            let body = splitLineEnding(ns.substring(with: range)).body
+            if body == "---" || body == "..." { return true }
+            let next = NSMaxRange(range)
+            if next <= pos { break }
+            pos = next
+        }
+        return false
     }
 
     private static func escapeLabel(_ text: String) -> String {

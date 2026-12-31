@@ -139,7 +139,7 @@ struct NoteReadingView: NSViewRepresentable {
             } else {
                 url = nil
             }
-            guard let url else { return false }
+            guard let url else { return true }
             if let note = ReadingMarkup.parseNoteURL(url) {
                 parent.onOpen(note.target, note.heading)
                 return true
@@ -152,7 +152,9 @@ struct NoteReadingView: NSViewRepresentable {
                 parent.onOpen(url.path, nil)
                 return true
             }
-            return false
+            // Consume unknown schemes (file:, javascript:, other custom ones) rather than letting AppKit's
+            // default link handling open them (pi-review).
+            return true
         }
     }
 }

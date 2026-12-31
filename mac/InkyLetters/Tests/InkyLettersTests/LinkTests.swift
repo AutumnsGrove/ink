@@ -318,6 +318,20 @@ private func note(_ path: String) -> NoteSummary {
         #expect(out.contains("[Note](inknote://open?target=Note)"))
     }
 
+    @Test func unclosedLeadingFenceIsBodySoLinksStillRewrite() {
+        let out = ReadingMarkup.markdown("---\naliases: [[A]]\nSee [[B]]\n")
+        #expect(out.contains("[A](inknote://open?target=A)"))
+        #expect(out.contains("[B](inknote://open?target=B)"))
+    }
+
+    @Test func encodesParenthesesInTheDestination() throws {
+        let out = ReadingMarkup.markdown("Hi [[Smile :)]] and [[Note(]]")
+        #expect(out.contains("(inknote://open?target=Smile%20:%29)"))
+        #expect(out.contains("(inknote://open?target=Note%28)"))
+        let url = try #require(ReadingMarkup.noteURL(target: "Smile :)", heading: nil))
+        #expect(ReadingMarkup.parseNoteURL(url)?.target == "Smile :)")
+    }
+
     @Test func parsesTheInkNoteURLBack() throws {
         let url = try #require(ReadingMarkup.noteURL(target: "Notes/Reading list", heading: "Books"))
         let parsed = try #require(ReadingMarkup.parseNoteURL(url))
