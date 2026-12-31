@@ -1095,3 +1095,15 @@ seeing it", and after it opened:
 - **Today Body:** edit in place in the Body card, with the save word in the card head.
 
 → D125. Designed, not built yet.
+
+## Round 54 — 2026-12-30 — the links and backlinks mockup
+
+`mockups/desktop-links.html` (four frames in the C shell, synthetic notes) for the links slice after the
+note editor merged. Asked via qna with the mockup open:
+
+- **Where the Links panel lives:** slide-over from the right (frame 2).
+- **`[[` link picker scope:** include the `[[` picker in the editor in this slice (frame 4).
+- **Row detail:** kind plus resolved path, as drawn (`wikilink · Inbox/Reading list.md`); dangling rows say
+  `not written yet · click to create`.
+
+→ D129. Designed, not built yet.

@@ -2650,3 +2650,24 @@ Settled 2026-12-30 from the pi-review pass on the M3a PR (#80); three data-loss 
   be written, the navigation is refused and the editor stays put with the error shown.
 - **Write failures:** leaving Editing is blocked while `noteError` is set, not only while a conflict is
   open, so a failed save cannot be discarded by toggling Reading and editing again.
+
+## D129 — The links slice mockup: slide-over Links panel, the [[ picker rides along, kind + path rows
+
+Settled 2026-12-30 (Q&A round 54) from `mockups/desktop-links.html`, four frames in the C shell with
+synthetic notes (D31, D110). The second M3 slice is links and backlinks: clickable wikilinks in Reading,
+the Links footer and panel, dangling links that create their note (D89) and the `[[` link picker in the
+editor. Designed; not built yet.
+
+- **Links panel:** a slide-over from the right over the detail column, opened from the footer bar (web
+  drawer parity, D17); the reading column stays 680 pt when it is closed.
+- **Panel rows:** Linked from shows the title and kind; Links out shows the title, the kind and the
+  resolved path (`wikilink · Inbox/Reading list.md`); dangling rows say `not written yet · click to
+  create` and create on click (D89 rules).
+- **`[[` picker rides along:** typing `[[` in the editor opens the note picker under the caret
+  (title/path matches, empty query lists recent notes, a Create note row for unmatched names, Enter
+  inserts the basename or the path when the name is shared, arrows move, Escape closes leaving the text
+  literal, `|` closes it). `![[` and body FTS stay later.
+- **Footer and chips (web parity, drawn in the mockup, not a round 54 question):** the hairline bar
+  under the note keeps the web's button, a link icon and the backlink count (`1 backlink`), and opens the
+  panel; backlink chips sit on the strip below.
+- **Status:** `mockups/desktop-links.html` records the frames; not built yet.
