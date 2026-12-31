@@ -1077,3 +1077,21 @@ Judge call recorded in D124: a note over the door's 1 MiB cap is written without
 never truncated (2 items have reader markdown over 900 KB).
 
 → D124. Harbor PRs #199 (the export), #200 (reader markdown only).
+
+## Round 53 — 2026-12-30 — the M3 editor mockup
+
+`mockups/desktop-m3.html` (four frames in the C shell, synthetic notes) for the first M3 slice, the
+note editor. Asked via qna; for the header control she said "open it for me. i cant answer this before
+seeing it", and after it opened:
+
+> "Pill at top right"
+
+- **Where the Reading/Editing switch lives:** the `Reading | Editing` pill at the top right of the note
+  header, beside the quiet save word.
+- **Writing surface:** serif column, markers visible.
+- **Save state:** quiet word in the header (`Saving…` / `Saved`), a banner when the file changes on disk.
+- **`⌘N` new note:** the capture sheet with a New note pill first (title, folder chip starting at Inbox,
+  also-log), folder rows get `+`.
+- **Today Body:** edit in place in the Body card, with the save word in the card head.
+
+→ D125. Designed, not built yet.

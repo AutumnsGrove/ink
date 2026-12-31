@@ -2566,3 +2566,27 @@ side was already built. Harbor adapts in its own repo:
   `~/Harbor/.env` (`HARBOR_INGEST_TOKEN`, label "the Harbor box", active); the library landed as 1,500 notes
   1,265 under `Literature/Harbor/`, 235 under `Saved/` — attributed `ingest:harbor`, and
   a re-run answers all 1,500 `unchanged`. See `docs/INGEST.md` for the numbers.
+
+## D125 — The M3 editor mockup: a pill toggle, serif column, quiet save word, New note in capture, Body in place
+
+Settled 2026-12-30 (Q&A round 53) from `mockups/desktop-m3.html`, four frames in the C shell with
+synthetic notes (D31, D110). The first M3 slice is the note editor: editing an existing note with
+atomic saves, `⌘N` new note, the Reading/Editing toggle and Today's Body card. Designed; not built yet.
+
+- **Mode control:** a `Reading | Editing` segmented pill at the right of the note header with the quiet
+  save word beside it; `e` toggles. Both modes stay visible at once, like the capture sheet's pills.
+- **Writing surface:** the same 680 pt serif 17 pt / 1.7 column as Reading, markdown bytes visible
+  (markers not dimmed, no live-preview styling yet per D109). Format bar and properties panel stay
+  later; the editor is a native SwiftUI text surface.
+- **Save state:** a quiet word in the note header, `Saving…` while the debounce flushes and `Saved` at
+  rest. Saves are debounced atomic temp-file + rename (fsync file and folder), the same writer as
+  capture (invariant 4). Disk changes mid-edit pause saving and show a banner; the copy is settled while
+  building.
+- **New note (`⌘N`):** opens the capture sheet with the `New note` pill first (pills: New note,
+  Fleeting, Today, web parity); title field (optional, first line used if empty), folder chip starting
+  at `Inbox` each time (D74), also-log toggle; Save creates `Folder/Title.md` and opens it in Editing.
+  Folder rows get the web's `+` opening the sheet pointed at that folder (D103). Kept drafts cover the
+  title and folder too.
+- **Today Body:** the Body card becomes the writing surface in place (web parity: DailyScreen renders
+  the editor inline), with the quiet save word in the card head; Captured today and the calendar stay.
+- **Status:** `mockups/desktop-m3.html` records the frames; not built yet.
