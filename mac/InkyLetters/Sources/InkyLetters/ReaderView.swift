@@ -419,6 +419,7 @@ final class ReaderModel: ObservableObject {
                 dailyDraft = dailyBase
                 dailySave = .saved
                 dailyConflict = nil
+                dailyError = nil
                 return
             }
             if dailyConflict == nil {
@@ -445,6 +446,7 @@ final class ReaderModel: ObservableObject {
                     content = disk
                     noteSave = .saved
                     noteConflict = nil
+                    noteError = nil
                 } else {
                     resetNoteEdit()
                     reloadNotes()
@@ -506,6 +508,7 @@ final class ReaderModel: ObservableObject {
         discardEditsArmed = false
         if text == noteBase {
             cancelNoteSave()
+            noteError = nil
             if noteConflict == nil { noteSave = .saved }
             return
         }
@@ -536,6 +539,7 @@ final class ReaderModel: ObservableObject {
         guard editing, dailyDate == nil, let path = selectedPath else { return }
         guard draft != noteBase else {
             if noteSave == .saving { noteSave = .saved }
+            noteError = nil
             return
         }
         let disk: String?
@@ -563,10 +567,12 @@ final class ReaderModel: ObservableObject {
             content = draft
             noteSave = .saved
             noteConflict = nil
+            noteError = nil
             if diskContent == nil { reloadNotes() }
         case .conflict(let diskContent):
             cancelNoteSave()
             noteConflict = DiskConflict(missing: diskContent == nil)
+            noteError = nil
             noteSave = .unsaved
         }
     }
@@ -580,6 +586,7 @@ final class ReaderModel: ObservableObject {
         discardEditsArmed = false
         if text == dailyBase {
             cancelDailySave()
+            dailyError = nil
             if dailyConflict == nil { dailySave = .saved }
             return
         }
@@ -609,6 +616,7 @@ final class ReaderModel: ObservableObject {
         guard let date = dailyDate else { return }
         guard dailyDraft != dailyBase else {
             if dailySave == .saving { dailySave = .saved }
+            dailyError = nil
             return
         }
         let path = Daily.dailyPath(date)
@@ -642,8 +650,10 @@ final class ReaderModel: ObservableObject {
             dailyDraft = dailyBase
             dailySave = .saved
             dailyConflict = nil
+            dailyError = nil
         case .conflict(let body):
             dailyConflict = DiskConflict(missing: body == nil)
+            dailyError = nil
             dailySave = .unsaved
         }
     }
