@@ -4,7 +4,8 @@ Status: side track started 2026-12-26 (D108, D109). The native SwiftUI app at `m
 long-term desktop replica and editor (S13, D15, D36); the current `InkySync` menu-bar app and
 `cmd/inkagent` mirror are the temporary sync bridge (D104) until the desktop app owns the folder itself.
 M0 reader and M1 shell parity landed 2026-12-26 (D108, D111); M2 Today + capture landed 2026-12-27
-(D112, D116); **the first M3 slice (the note editor) landed 2026-12-30** (D125, D126).
+(D112, D116); **the first M3 slice (the note editor) landed 2026-12-30** (D125, D126); the next M3
+slice (links and backlinks) is designed and mockup-approved 2026-12-30 (D129), not built yet.
 This file is the design brief for the desktop app: how it should look and feel, how it maps to the web
 UI, and the slow milestone path. `PLAN.md` still owns what and why; settled calls go to
 `docs/DECISIONS.md`.
@@ -20,8 +21,10 @@ every other device.
   note editor: writing an existing note with atomic saves and conflict copies, `⌘N` New note in the
   capture sheet, Today's Body card in place), sync state from the running Go agent, side-track PRs into
   `main`.
-- **Next:** the rest of M3: note menu, search, quick switcher, graph, backlinks, slip box, settings,
-  history and trash, then attachments.
+- **Next:** the links and backlinks slice (designed D129): clickable wikilinks in Reading, the Links
+  footer and slide-over panel, dangling links that create their note and the `[[` link picker in the
+  editor; then the rest of M3 (note menu, search, quick switcher, graph, slip box, settings, history and
+  trash) and attachments.
 - **Then:** M4 a Swift sync client held to the shared fixtures (the Go agent stays the sync engine
   until then) and one app with the menu-bar extra (D110).
 
@@ -188,6 +191,30 @@ The first M3 slice is the note editor, mockup-approved and built in `mockups/des
   Captured today and the calendar stay. Saves write the raw frontmatter prefix plus the body; a missing
   today file is created on the first body save, never on a read.
 
+### Links and backlinks (M3 second slice, designed 2026-12-30, D129)
+
+The second M3 slice is links and backlinks, mockup-approved in `mockups/desktop-links.html`; not built yet.
+
+- **Clickable links in Reading:** `[[wikilinks]]` are accent with a soft underline; dangling targets are
+  quiet with a dashed underline; a tap opens the target note or creates it by the D89 rules (basename-only
+  in the source note's folder, path-qualified at that exact path, existing case-folded match opens,
+  invalid paths refused, one create per tap).
+- **Footer:** a hairline bar under the note (Reading and Editing) counts links and backlinks
+  (`Links 3 · 1 backlink`) and opens the panel; backlink chips sit on the strip below.
+- **Links panel:** a slide-over from the right over the detail column, web drawer parity; `Linked from`
+  rows open the source note, `Links out` rows open their target or create a dangling one. Row second
+  lines show the kind, and for links out the resolved path (`wikilink · Inbox/Reading list.md`);
+  dangling rows say `not written yet · click to create`. Empty copy matches the web (`Nothing links here
+  yet.`, `This note links nowhere yet.`).
+- **`[[` picker in the editor:** typing `[[` opens a picker under the caret outside code fences, inline
+  code and frontmatter: title/path matches (case/diacritic-insensitive), empty query lists recent notes,
+  a Create note row only for unmatched names, Enter inserts the basename or the vault path when the name
+  is shared, arrows move, Escape closes leaving the typed text literal, `|` closes the picker. `![[` and
+  body FTS stay later.
+- **Core rules:** link/alias parsing and resolution mirror the Go vault (`internal/vault/parse.go`,
+  `resolve.go`) and pass the shared conformance fixture (`internal/vault/testdata/conformance.json`),
+  including the `resolve` cases.
+
 ### Detail column (right)
 
 - **Daily notes** (`Journal/YYYY/YYYY-MM-DD.md`) switch the detail pane to the Today screen (D116).
@@ -259,7 +286,7 @@ mark and sync state/controls), so sync status stays visible when the window is c
 | DailyScreen | `d` Today screen; any daily note opens it; Body edits in place | **landed** M2; Body **landed** M3a (D126) |
 | SlipBox | Inbox / fleeting notes flow | M3 |
 | GraphScreen | `g` graph (device graph layout) | M3 |
-| Links / backlinks + History / Trash | reading footer / panels; restore flows | M3 |
+| Links / backlinks + History / Trash | reading footer + slide-over Links panel, `[[` picker | links/backlinks **designed** M3b (D129); History/Trash later |
 | Conflict screen | conflict summary and resolution; agent keeps both | later |
 | Settings / Updates | Settings scene (`⌘,`) with mirror/device/storage | M3 |
 | Attachments (images/audio inline) | mirror attachments first (agent is notes-only) | M3, after editing lands |
@@ -286,6 +313,9 @@ mark and sync state/controls), so sync status stays visible when the window is c
   `mockups/desktop-m3.html`):** the editor with the `Reading | Editing` pill, serif column with visible
   markers, quiet save word and conflict copies, `⌘N` New note in the capture sheet with its folder chip
   and folder-row `+`, and the Today Body card writing in place; the note menu and the rest follow.
+  **Second slice designed 2026-12-30 (D129, `mockups/desktop-links.html`), not built yet:** clickable
+  wikilinks in Reading, the Links footer strip and slide-over panel, dangling link create and the `[[`
+  link picker in the editor.
 - **M4 — Swift sync client (decided):** replace the Go agent's sync role with a Swift sync client held to
   shared JSON sync fixtures with the TypeScript client (D36); the Go agent stays the sync engine until
   then. The desktop app absorbs the menu-bar extra, replacing `InkySync` as one app (D110).
@@ -333,6 +363,13 @@ Settled 2026-12-26 (Q&A round 38, D110):
   sync role.
 - **Menu bar:** the desktop app absorbs `InkySync`'s menu-bar extra (one app, window + menu bar extra).
 - **Xcode:** stay on Command Line Tools; install only when a real blocker shows up.
+
+Settled 2026-12-30 (Q&A round 54, D129), the links and backlinks mockup:
+
+- **Links panel:** slide-over from the right, opened from the footer bar.
+- **Footer:** counts links and backlinks and opens the panel; backlink chips below.
+- **`[[` picker:** rides along in this slice.
+- **Row detail:** kind plus resolved path, as drawn.
 
 Settled 2026-12-30 (Q&A round 53, D125), the M3 first-slice editor mockup:
 

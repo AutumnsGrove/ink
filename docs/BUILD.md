@@ -971,6 +971,11 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   and Inbox first, also-log), `+` on folder rows, and Today's Body card editing the daily note in place
   under its unchanged frontmatter; pure rules in `InkyLettersCore` (`CaptureDestination`, `frontmatterPrefix`,
   `NoteEditor`) with Swift Testing checks.
+- **Designed 2026-12-30 (links and backlinks, D129, not built)**: `mockups/desktop-links.html` records the
+  picked frames — clickable wikilinks in Reading (accent underline; dangling dim dashed), the hairline
+  Links footer with backlink chips, a slide-over Links panel from the right (Linked from / Links out rows
+  with kind + resolved path, dangling rows create), and the `[[` link picker in the editor; parsing and
+  resolution mirror the Go vault and the shared conformance fixture.
 - **Desktop design (D109)**: `docs/DESKTOP.md` is the design brief — Mac split-view shell, web tokens and
   type, Recents/Folders/Tags sidebar, SwiftUI editor first, parity map and milestones (M1 shell parity
   next, then editing, navigation, sync ownership).
