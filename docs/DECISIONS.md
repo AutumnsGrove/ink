@@ -2732,3 +2732,24 @@ and parsed every note on the main thread at launch and again every five seconds.
   would only speed up the no-cache launch, at the risk of parsing differently from the server.
 - **Tools:** `swift run -c release InkBench <vault>` times the load stages; `INK_LAUNCH_TRACE=1` prints
   launch milliseconds and quits.
+
+## D133 — The mirror's conflict notice names its note, and a pull never drops a body
+
+Settled 2026-12-30 from her report that the MacBook menu bar said "Synced with 1 conflict" with no way to
+see which note it was.
+
+- **Root cause:** when a pull page held two updates to one path that left the hash where it started, the
+  body fetch skipped the second head because it matched the state before the page. The first update moved
+  the local file away; the second then had no body, so the agent recorded "Server content was missing for
+  a change", left the earlier bytes on disk and advanced its cursor past the event. In her vault that
+  left `Inbox/I love the name autumn.md` with a stray trailing `[[` on the MacBook while the server had
+  the clean copy.
+- **Pull fix:** every non-delete head in the page is fetched, with no state-match shortcut; the regression
+  test pulls away-and-back in one page and expects the final body and no notice.
+- **Notices in status:** `status.json` gains `conflict_items` alongside the count, carrying each notice's
+  path, copy path (when a conflict copy exists), kind, reason, message and time. `ClearConflicts` clears
+  both count and items.
+- **Menu bar:** the single Dismiss item becomes a **Conflicts (N)** submenu listing each notice as
+  `<path>: <message>`; clicking one reveals the note or its conflict copy in Finder, followed by
+  Dismiss conflict notices. The count and header stay as they were.
+- **Verified:** agent tests pass; `mac/InkySync/build.sh` builds the bundle.

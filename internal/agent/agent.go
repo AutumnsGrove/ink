@@ -29,17 +29,18 @@ var (
 
 // Status is what the menu bar reads from status.json.
 type Status struct {
-	State       string `json:"state"`
-	Message     string `json:"message"`
-	Uploading   int    `json:"uploading"`
-	Downloading int    `json:"downloading"`
-	Conflicts   int    `json:"conflicts"`
-	LastSyncAt  int64  `json:"last_sync_at,omitempty"`
-	LastError   string `json:"last_error,omitempty"`
-	Paused      bool   `json:"paused"`
-	Folder      string `json:"folder"`
-	Server      string `json:"server"`
-	DeviceName  string `json:"device_name,omitempty"`
+	State         string           `json:"state"`
+	Message       string           `json:"message"`
+	Uploading     int              `json:"uploading"`
+	Downloading   int              `json:"downloading"`
+	Conflicts     int              `json:"conflicts"`
+	ConflictItems []ConflictNotice `json:"conflict_items,omitempty"`
+	LastSyncAt    int64            `json:"last_sync_at,omitempty"`
+	LastError     string           `json:"last_error,omitempty"`
+	Paused        bool             `json:"paused"`
+	Folder        string           `json:"folder"`
+	Server        string           `json:"server"`
+	DeviceName    string           `json:"device_name,omitempty"`
 }
 
 // Report is what one Sync pass did; counts only, never content or paths.
@@ -101,11 +102,12 @@ func New(cfg Config, dir string) (*Agent, error) {
 		stats:     map[string]statEntry{},
 	}
 	a.status = Status{
-		State:      StatusStarting,
-		Conflicts:  len(st.Conflicts),
-		Folder:     cfg.Folder,
-		Server:     cfg.Server,
-		DeviceName: st.DeviceName,
+		State:         StatusStarting,
+		Conflicts:     len(st.Conflicts),
+		ConflictItems: append([]ConflictNotice(nil), st.Conflicts...),
+		Folder:        cfg.Folder,
+		Server:        cfg.Server,
+		DeviceName:    st.DeviceName,
 	}
 	return a, nil
 }
@@ -129,6 +131,7 @@ func (a *Agent) Status() Status { return a.status }
 func (a *Agent) updateStatus(fn func(*Status)) {
 	fn(&a.status)
 	a.status.Conflicts = len(a.state.Conflicts)
+	a.status.ConflictItems = append([]ConflictNotice(nil), a.state.Conflicts...)
 	if a.hook != nil {
 		a.hook(a.status)
 	}
