@@ -39,6 +39,9 @@ func folderLabel(_ folder: String) -> String {
 
 final class ReaderModel: ObservableObject {
     let reader: VaultReader
+    private let index: VaultIndex
+    /// Bumped by every applied scan, so a slower background scan never overwrites a newer list.
+    private var scanGeneration = 0
     private static let recentsKey = "ink.desktop.recents"
     private static let lastDestinationKey = "ink.desktop.captureDestination"
     private static let draftKey = "ink.desktop.captureDraft"
@@ -137,6 +140,13 @@ final class ReaderModel: ObservableObject {
 
     init(reader: VaultReader = VaultReader(root: VaultReader.defaultRoot)) {
         self.reader = reader
+        self.index = VaultIndex(
+            root: reader.root,
+            cacheURL: VaultIndex.defaultCacheURL(for: reader.root),
+            build: VaultIndex.currentBuild
+        )
+        // Last launch's list, so the first frame has notes; `run` checks it against the disk.
+        self.notes = index.snapshot()
         self.recents = NoteRecents.decode(UserDefaults.standard.data(forKey: Self.recentsKey))
         let settings = Daily.loadSettings(using: reader)
         self.dailySettings = settings
@@ -223,17 +233,26 @@ final class ReaderModel: ObservableObject {
     }
 
     func run() async {
-        await MainActor.run { reloadNotes() }
+        await MainActor.run { LaunchTrace.notesShown("cached", count: notes.count) }
         while !Task.isCancelled {
             // The poll touches @Published state and AppKit, so it always hops to the main actor. SwiftUI's
             // `.task` can resume on the cooperative pool; mutating the model there rebuilt the main menu
-            // off the main thread and aborted in AppKit (fix for the 2026-12-30 crash).
-            await MainActor.run {
+            // off the main thread and aborted in AppKit (fix for the 2026-12-30 crash). The vault scan is
+            // the exception: it runs off the main thread so typing and scrolling never wait on it.
+            let due = await MainActor.run { () -> Int? in
                 self.status = AgentStatus.load(from: AgentStatus.defaultStatusURL)
-                if self.tick % 5 == 0 {
-                    self.reloadNotes()
+                return self.tick % 5 == 0 ? self.scanGeneration : nil
+            }
+            if let due {
+                let index = self.index
+                let scanned = await Task.detached(priority: .userInitiated) { index.scan() }.value
+                await MainActor.run {
+                    if self.scanGeneration == due { self.apply(scanned) }
                     self.dailySettings = Daily.loadSettings(using: self.reader)
+                    LaunchTrace.notesShown("scanned", count: scanned.count)
                 }
+            }
+            await MainActor.run {
                 self.today = Daily.computeToday(now: Date(), settings: self.dailySettings)
                 self.refreshSelectedFromDisk()
                 self.tick += 1
@@ -242,17 +261,20 @@ final class ReaderModel: ObservableObject {
         }
     }
 
+    /// The on-the-spot rescan after the app's own writes; cheap, since only changed notes are parsed.
     func reloadNotes() {
-        do {
-            notes = try reader.listNotes()
-            loadError = nil
-            if let selectedPath, !notes.contains(where: { $0.path == selectedPath }), dailyDate == nil, !editing {
-                select(nil)
-            } else {
-                refreshLinks()
-            }
-        } catch {
-            loadError = error.localizedDescription
+        apply(index.scan())
+    }
+
+    private func apply(_ scanned: [NoteSummary]) {
+        scanGeneration += 1
+        // Publishing an unchanged list would redraw the whole sidebar every poll.
+        if scanned != notes { notes = scanned }
+        loadError = nil
+        if let selectedPath, !notes.contains(where: { $0.path == selectedPath }), dailyDate == nil, !editing {
+            select(nil)
+        } else {
+            refreshLinks()
         }
     }
 
@@ -1019,7 +1041,7 @@ final class ReaderModel: ObservableObject {
                 try writer.append(path: current.path, entry: entry)
                 navigate = { [weak self] in self?.openDaily(current.date) }
             case .fleeting:
-                let fresh = (try? reader.listNotes()) ?? notes
+                let fresh = index.scan()
                 let target = Capture.captureTarget(
                     titleInput: "",
                     text: text,
@@ -1039,7 +1061,7 @@ final class ReaderModel: ObservableObject {
                     navigate = { [weak self] in self?.select(path) }
                 }
             case .note:
-                let fresh = (try? reader.listNotes()) ?? notes
+                let fresh = index.scan()
                 let target = Capture.captureTarget(
                     titleInput: captureTitle,
                     text: text,
@@ -1164,7 +1186,10 @@ struct ReaderView: View {
         .background(Color.inkBg)
         .foregroundStyle(Color.inkText)
         .task { await model.run() }
-        .onAppear { model.installKeyMonitor() }
+        .onAppear {
+            model.installKeyMonitor()
+            LaunchTrace.mark("window")
+        }
     }
 
     private var sidebar: some View {

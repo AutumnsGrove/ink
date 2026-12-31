@@ -329,9 +329,11 @@ Each milestone lands as its own small PR with tests and a decision/docs update w
 mac/InkyLetters/
   Package.swift          Swift Package (macOS 14+, Swift 5 language mode); core library + app + tests
   Sources/InkyLettersCore/   pure, testable logic: VaultReader, VaultWriter, AgentStatus, TagParser,
-                             FolderTree, Recents, Daily, Capture, NoteEditor
+                             FolderTree, Recents, Daily, Capture, NoteEditor, VaultIndex (with NoteCache and
+                             VaultWalk, D132)
   Sources/InkyLetters/       SwiftUI app: InkyLettersApp, ReaderView, TodayView, NoteTextEditor,
                              ReaderModel, Theme
+  Sources/InkBench/          load timings: `swift run -c release InkBench <vault>` (D132)
   Tests/InkyLettersTests/    Swift Testing checks for InkyLettersCore (test.sh wraps CLT plugin path)
   build.sh               swift build -c release, assemble mac/build/InkyLetters.app, render AppIcon.icns
   test.sh                runs the tests (handles Command Line Tools' Testing macro plugin path)
