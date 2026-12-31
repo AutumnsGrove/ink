@@ -1,14 +1,17 @@
 import Foundation
 
-/// The capture sheet's destinations on the desktop (D112): Today and Fleeting (Inbox). New note waits for M3.
+/// The capture sheet's destinations on the desktop (D112, D125), in the web's pill order: New note,
+/// Fleeting (Inbox) and Today.
 public enum CaptureDestination: String, CaseIterable, Hashable, Sendable {
+    case note
     case fleeting
     case today
 
     public var label: String {
         switch self {
-        case .today: return "Today"
+        case .note: return "New note"
         case .fleeting: return "Fleeting"
+        case .today: return "Today"
         }
     }
 }
@@ -121,28 +124,47 @@ public enum Capture {
         return out
     }
 
+    /// Everything up to and including the closing fence line of a leading frontmatter block, or the empty
+    /// string when there is none (or the block never closes). `prefix + bodyAfterFrontmatter` is `content`.
+    public static func frontmatterPrefix(_ content: String) -> String {
+        guard let end = frontmatterEnd(content) else { return "" }
+        return String(content[..<end])
+    }
+
     /// The note body after a leading frontmatter block, or the whole content when there is none.
     public static func bodyAfterFrontmatter(_ content: String) -> String {
-        guard content.hasPrefix("---\n") || content.hasPrefix("---\r\n") else { return content }
-        guard let firstNewline = content.firstIndex(of: "\n") else { return content }
-        var index = content.index(after: firstNewline)
-        while index <= content.endIndex {
-            let nextNewline = content[index...].firstIndex(of: "\n")
-            let lineEnd = nextNewline ?? content.endIndex
-            var line = content[index..<lineEnd]
-            if line.hasSuffix("\r") {
-                line = line.dropLast()
+        guard let end = frontmatterEnd(content) else { return content }
+        return String(content[end...])
+    }
+
+    /// The index just after the closing fence line, scanned by unicode scalar so CRLF (one grapheme in
+    /// Swift) is still two bytes and an unclosed block returns nil.
+    private static func frontmatterEnd(_ content: String) -> String.Index? {
+        let scalars = content.unicodeScalars
+        guard content.hasPrefix("---\n") || content.hasPrefix("---\r\n") else { return nil }
+        guard let firstNewline = scalars.firstIndex(of: "\n") else { return nil }
+        var lineStart = scalars.index(after: firstNewline)
+        let end = scalars.endIndex
+        while lineStart <= end {
+            var lineEnd = lineStart
+            while lineEnd < end && scalars[lineEnd] != "\n" {
+                lineEnd = scalars.index(after: lineEnd)
             }
+            var closeEnd = lineEnd
+            if closeEnd > lineStart && scalars[scalars.index(before: closeEnd)] == "\r" {
+                closeEnd = scalars.index(before: closeEnd)
+            }
+            let line = String(scalars[lineStart..<closeEnd])
             if line == "---" || line == "..." {
-                if let nextNewline {
-                    return String(content[content.index(after: nextNewline)...])
+                if lineEnd < end {
+                    return scalars.index(after: lineEnd)
                 }
-                return ""
+                return end
             }
-            guard let nextNewline else { break }
-            index = content.index(after: nextNewline)
+            if lineEnd >= end { return nil }
+            lineStart = scalars.index(after: lineEnd)
         }
-        return content
+        return nil
     }
 
     /// The title a capture gets when the title field is blank: the first line with markdown markers and any

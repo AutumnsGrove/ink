@@ -11,16 +11,46 @@ enum SidebarTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// The editor's quiet save word (D125): `Saving…` while the debounce flushes, `Saved` at rest,
+/// `Not saved` while a disk conflict or a write failure holds the draft back.
+enum SaveWord {
+    case saved
+    case saving
+    case unsaved
+
+    var label: String {
+        switch self {
+        case .saved: return "Saved"
+        case .saving: return "Saving…"
+        case .unsaved: return "Not saved"
+        }
+    }
+}
+
+/// A disk change noticed under a dirty editor, paused until the person picks (D125).
+struct DiskConflict: Equatable {
+    let missing: Bool
+}
+
+/// The vault root's visible name in the capture folder list, matching the web's `folderCrumb` (D96).
+func folderLabel(_ folder: String) -> String {
+    folder.isEmpty ? topLevelFolderName : folder
+}
+
 final class ReaderModel: ObservableObject {
     let reader: VaultReader
     private static let recentsKey = "ink.desktop.recents"
     private static let lastDestinationKey = "ink.desktop.captureDestination"
     private static let draftKey = "ink.desktop.captureDraft"
+    /// The web's 500 ms debounce (session.svelte.ts `SAVE_DEBOUNCE_MS`).
+    private static let saveDebounce: TimeInterval = 0.5
 
     private struct StoredDraft: Codable {
         var text: String
         var destination: String
         var alsoLog: Bool
+        var title: String?
+        var folder: String?
     }
 
     @Published var notes: [NoteSummary] = []
@@ -40,6 +70,23 @@ final class ReaderModel: ObservableObject {
     @Published var dailyContent = ""
     @Published var today: TodayInfo
     @Published var dailySettings: DailySettings
+    @Published var dailyDraft = ""
+    @Published var dailySave: SaveWord = .saved
+    @Published var dailyConflict: DiskConflict?
+    @Published var dailyError: String?
+    private var dailyBase = ""
+    private var dailyPrefix = ""
+    private var dailyHasFile = false
+    private var dailySaveTask: DispatchWorkItem?
+
+    @Published var editing = false
+    @Published var draft = ""
+    @Published var noteSave: SaveWord = .saved
+    @Published var noteConflict: DiskConflict?
+    @Published var noteError: String?
+    @Published var discardEditsArmed = false
+    private var noteBase = ""
+    private var noteSaveTask: DispatchWorkItem?
 
     @Published var captureOpen = false
     @Published var captureDestination: CaptureDestination = .today {
@@ -48,6 +95,19 @@ final class ReaderModel: ObservableObject {
                 UserDefaults.standard.set(captureDestination.rawValue, forKey: Self.lastDestinationKey)
                 persistDraft()
             }
+        }
+    }
+    @Published var captureTitle = "" {
+        didSet {
+            if captureTitle != oldValue {
+                discardArmed = false
+                persistDraft()
+            }
+        }
+    }
+    @Published var captureFolder = "Inbox" {
+        didSet {
+            if captureFolder != oldValue { persistDraft() }
         }
     }
     @Published var captureText = "" {
@@ -68,6 +128,8 @@ final class ReaderModel: ObservableObject {
 
     private var tick = 0
     private var keyMonitor: Any?
+    private var terminateObserver: NSObjectProtocol?
+    private var windowCloseObserver: NSObjectProtocol?
 
     init(reader: VaultReader = VaultReader(root: VaultReader.defaultRoot)) {
         self.reader = reader
@@ -85,9 +147,21 @@ final class ReaderModel: ObservableObject {
            !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             self.captureText = draft.text
             self.captureAlsoLog = draft.alsoLog
+            self.captureTitle = draft.title ?? ""
+            self.captureFolder = draft.folder ?? "Inbox"
             if let saved = CaptureDestination(rawValue: draft.destination) {
                 self.captureDestination = saved
             }
+        }
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.saveEverythingOnExit()
+        }
+        windowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.saveEverythingOnExit()
         }
     }
 
@@ -95,6 +169,19 @@ final class ReaderModel: ObservableObject {
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
         }
+        if let terminateObserver {
+            NotificationCenter.default.removeObserver(terminateObserver)
+        }
+        if let windowCloseObserver {
+            NotificationCenter.default.removeObserver(windowCloseObserver)
+        }
+    }
+
+    /// Closing the window or quitting never drops a word: a dirtied conflict draft becomes a conflict
+    /// copy first, then any debounced save flushes.
+    private func saveEverythingOnExit() {
+        _ = preserveConflictedDrafts()
+        flushPendingSaves()
     }
 
     var searchResults: [NoteSummary] {
@@ -151,7 +238,7 @@ final class ReaderModel: ObservableObject {
         do {
             notes = try reader.listNotes()
             loadError = nil
-            if let selectedPath, !notes.contains(where: { $0.path == selectedPath }), dailyDate == nil {
+            if let selectedPath, !notes.contains(where: { $0.path == selectedPath }), dailyDate == nil, !editing {
                 select(nil)
             }
         } catch {
@@ -159,7 +246,11 @@ final class ReaderModel: ObservableObject {
         }
     }
 
-    func select(_ path: String?) {
+    func select(_ path: String?, edit: Bool = false) {
+        guard preserveConflictedDrafts() else { return }
+        flushPendingSaves()
+        resetNoteEdit()
+        resetDailyEdit()
         guard let path else {
             selectedPath = nil
             dailyDate = nil
@@ -183,6 +274,9 @@ final class ReaderModel: ObservableObject {
             readError = error.localizedDescription
         }
         pushRecent(path)
+        if edit, readError == nil {
+            beginEditing()
+        }
     }
 
     private func pushRecent(_ path: String) {
@@ -199,6 +293,11 @@ final class ReaderModel: ObservableObject {
 
     /// Opens the Today screen for a date without creating the note; the file appears on the first write.
     func openDaily(_ date: String) {
+        guard preserveConflictedDrafts() else { return }
+        flushPendingSaves()
+        resetNoteEdit()
+        dailySettings = Daily.loadSettings(using: reader)
+        today = Daily.computeToday(now: Date(), settings: dailySettings)
         dailyDate = date
         selectedPath = Daily.dailyPath(date)
         readError = nil
@@ -210,44 +309,492 @@ final class ReaderModel: ObservableObject {
     }
 
     private func loadDailyContent() {
+        cancelDailySave()
         guard let date = dailyDate else {
             dailyContent = ""
+            dailyPrefix = ""
+            dailyBase = ""
+            dailyDraft = ""
+            dailyHasFile = false
+            dailyConflict = nil
+            dailyError = nil
+            dailySave = .saved
             return
         }
         let path = Daily.dailyPath(date)
         let file = reader.root.appendingPathComponent(path)
-        if FileManager.default.fileExists(atPath: file.path) {
-            dailyContent = (try? reader.readNote(path: path)) ?? ""
-        } else {
-            dailyContent = ""
+        let exists = FileManager.default.fileExists(atPath: file.path)
+        let full = exists ? ((try? reader.readNote(path: path)) ?? "") : ""
+        dailyHasFile = exists
+        dailyContent = exists ? full : ""
+        dailyPrefix = exists ? Capture.frontmatterPrefix(full) : ""
+        dailyBase = exists ? Capture.bodyAfterFrontmatter(full) : ""
+        dailyDraft = dailyBase
+        dailyConflict = nil
+        dailyError = nil
+        discardEditsArmed = false
+        dailySave = .saved
+    }
+
+    private func resetDailyEdit() {
+        cancelDailySave()
+        dailyPrefix = ""
+        dailyBase = ""
+        dailyDraft = ""
+        dailyHasFile = false
+        dailyConflict = nil
+        dailyError = nil
+        dailySave = .saved
+        if dailyDate != nil {
+            discardEditsArmed = false
         }
     }
 
+    private func resetNoteEdit() {
+        cancelNoteSave()
+        editing = false
+        draft = ""
+        noteBase = ""
+        noteConflict = nil
+        noteError = nil
+        noteSave = .saved
+        discardEditsArmed = false
+    }
+
+    /// Builds the capture folder list like the web (D96, D125): `(top level)` first, then Inbox, then the
+    /// folders the notes live in, sorted by name.
+    var captureFolders: [String] {
+        var all: [String] = ["", "Inbox"]
+        func add(_ value: String) {
+            if !all.contains(value) { all.append(value) }
+        }
+        for note in notes {
+            let parts = note.path.split(separator: "/")
+            guard parts.count > 1 else { continue }
+            for i in 1..<parts.count {
+                add(parts.prefix(i).joined(separator: "/"))
+            }
+        }
+        let current = captureFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !current.isEmpty { add(current) }
+        return all.sorted { a, b in
+            if a.isEmpty || b.isEmpty {
+                return a.isEmpty && !b.isEmpty
+            }
+            return a.localizedStandardCompare(b) == .orderedAscending
+        }
+    }
+
+    /// The quiet word in the Body card head (D125): hidden for a blank day with no file yet.
+    var dailySaveText: String? {
+        if dailySave != .saved { return dailySave.label }
+        guard dailyDate != nil else { return nil }
+        return (dailyHasFile || !dailyDraft.isEmpty) ? "Saved" : nil
+    }
+
+    /// The polling loop: adopts clean disk changes and notices external edits under a dirty draft.
     func refreshSelectedFromDisk() {
         if let date = dailyDate {
             let path = Daily.dailyPath(date)
             let file = reader.root.appendingPathComponent(path)
-            let latest: String
-            if FileManager.default.fileExists(atPath: file.path) {
-                latest = (try? reader.readNote(path: path)) ?? dailyContent
-            } else {
-                latest = ""
+            let exists = FileManager.default.fileExists(atPath: file.path)
+            let full: String? = exists ? ((try? reader.readNote(path: path)) ?? "") : nil
+            let diskBody = full.map { Capture.bodyAfterFrontmatter($0) }
+            if let diskBody, diskBody == dailyBase {
+                if let full {
+                    dailyContent = full
+                    dailyPrefix = Capture.frontmatterPrefix(full)
+                    dailyHasFile = true
+                }
+                return
             }
-            if latest != dailyContent {
-                dailyContent = latest
+            if diskBody == nil && !dailyHasFile && dailyBase.isEmpty { return }
+            if dailyDraft == dailyBase {
+                dailyHasFile = exists
+                dailyContent = full ?? ""
+                dailyPrefix = full.map { Capture.frontmatterPrefix($0) } ?? ""
+                dailyBase = diskBody ?? ""
+                dailyDraft = dailyBase
+                dailySave = .saved
+                dailyConflict = nil
+                return
+            }
+            if dailyConflict == nil {
+                cancelDailySave()
+                dailyConflict = DiskConflict(missing: diskBody == nil)
+                dailySave = .unsaved
             }
             return
         }
         guard let path = selectedPath else { return }
-        if let latest = try? reader.readNote(path: path), latest != content {
-            content = latest
+        let disk: String?
+        if FileManager.default.fileExists(atPath: reader.root.appendingPathComponent(path).path) {
+            disk = try? reader.readNote(path: path)
+        } else {
+            disk = nil
+        }
+        if editing {
+            if let disk, disk == noteBase { return }
+            if disk == nil && noteBase.isEmpty { return }
+            if draft == noteBase {
+                if let disk {
+                    noteBase = disk
+                    draft = disk
+                    content = disk
+                    noteSave = .saved
+                    noteConflict = nil
+                } else {
+                    resetNoteEdit()
+                    reloadNotes()
+                }
+                return
+            }
+            if noteConflict == nil {
+                cancelNoteSave()
+                noteConflict = DiskConflict(missing: disk == nil)
+                noteSave = .unsaved
+            }
+            return
+        }
+        if let disk, disk != content {
+            content = disk
             readError = nil
         }
     }
 
-    func openCapture(destination: CaptureDestination? = nil) {
+    // MARK: - Note editing (M3, D125)
+
+    func setEditing(_ next: Bool) {
+        guard dailyDate == nil, selectedPath != nil else { return }
+        if next == editing { return }
+        if next {
+            beginEditing()
+        } else {
+            // A paused conflict keeps the editor open until it is settled.
+            guard noteConflict == nil else { return }
+            flushNoteSave()
+            if noteConflict != nil { return }
+            editing = false
+            content = noteBase
+        }
+    }
+
+    private func beginEditing() {
+        guard let path = selectedPath else { return }
+        cancelNoteSave()
+        var latest = content
+        if FileManager.default.fileExists(atPath: reader.root.appendingPathComponent(path).path),
+           let read = try? reader.readNote(path: path) {
+            latest = read
+        }
+        noteBase = latest
+        draft = latest
+        content = latest
+        noteConflict = nil
+        noteError = nil
+        noteSave = .saved
+        discardEditsArmed = false
+        editing = true
+    }
+
+    func setDraft(_ text: String) {
+        guard editing, dailyDate == nil, selectedPath != nil else { return }
+        guard text != draft else { return }
+        draft = text
+        discardEditsArmed = false
+        if text == noteBase {
+            cancelNoteSave()
+            if noteConflict == nil { noteSave = .saved }
+            return
+        }
+        if noteConflict != nil { return }
+        noteSave = .saving
+        scheduleNoteSave()
+    }
+
+    private func scheduleNoteSave() {
+        cancelNoteSave()
+        let task = DispatchWorkItem { [weak self] in
+            self?.noteSaveTask = nil
+            self?.flushNoteSave()
+        }
+        noteSaveTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDebounce, execute: task)
+    }
+
+    private func cancelNoteSave() {
+        noteSaveTask?.cancel()
+        noteSaveTask = nil
+    }
+
+    /// Writes the draft now when it is safe (D125): unchanged disk means an atomic write; a clean draft
+    /// adopts what is on disk; both moved pauses saving and shows the conflict banner.
+    func flushNoteSave() {
+        cancelNoteSave()
+        guard editing, dailyDate == nil, let path = selectedPath else { return }
+        guard draft != noteBase else {
+            if noteSave == .saving { noteSave = .saved }
+            return
+        }
+        let disk: String?
+        if FileManager.default.fileExists(atPath: reader.root.appendingPathComponent(path).path) {
+            disk = try? reader.readNote(path: path)
+        } else {
+            disk = nil
+        }
+        let drafted = draft
+        switch NoteEditor.decide(base: noteBase, draft: drafted, disk: disk) {
+        case .save(let newText):
+            do {
+                try VaultWriter(root: reader.root).writeAtomic(path: path, content: newText)
+                noteBase = newText
+                content = newText
+                noteSave = .saved
+                noteError = nil
+            } catch {
+                noteError = error.localizedDescription
+                noteSave = .unsaved
+            }
+        case .clean(let diskContent):
+            noteBase = diskContent ?? ""
+            draft = diskContent ?? ""
+            content = draft
+            noteSave = .saved
+            noteConflict = nil
+            if diskContent == nil { reloadNotes() }
+        case .conflict(let diskContent):
+            cancelNoteSave()
+            noteConflict = DiskConflict(missing: diskContent == nil)
+            noteSave = .unsaved
+        }
+    }
+
+    // MARK: - Today Body editing (M3, D125)
+
+    func setDailyDraft(_ text: String) {
+        guard dailyDate != nil else { return }
+        guard text != dailyDraft else { return }
+        dailyDraft = text
+        discardEditsArmed = false
+        if text == dailyBase {
+            cancelDailySave()
+            if dailyConflict == nil { dailySave = .saved }
+            return
+        }
+        if dailyConflict != nil { return }
+        dailySave = .saving
+        scheduleDailySave()
+    }
+
+    private func scheduleDailySave() {
+        cancelDailySave()
+        let task = DispatchWorkItem { [weak self] in
+            self?.dailySaveTask = nil
+            self?.flushDailySave()
+        }
+        dailySaveTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDebounce, execute: task)
+    }
+
+    private func cancelDailySave() {
+        dailySaveTask?.cancel()
+        dailySaveTask = nil
+    }
+
+    /// Writes the daily note body back under its frontmatter, keeping the raw bytes (D109).
+    func flushDailySave() {
+        cancelDailySave()
+        guard let date = dailyDate else { return }
+        guard dailyDraft != dailyBase else {
+            if dailySave == .saving { dailySave = .saved }
+            return
+        }
+        let path = Daily.dailyPath(date)
+        let file = reader.root.appendingPathComponent(path)
+        let exists = FileManager.default.fileExists(atPath: file.path)
+        let diskFull: String? = exists ? ((try? reader.readNote(path: path)) ?? "") : nil
+        let diskBody: String? = diskFull.map { Capture.bodyAfterFrontmatter($0) }
+        let drafted = dailyDraft
+        switch NoteEditor.decide(base: dailyBase, draft: drafted, disk: diskBody) {
+        case .save(let newBody):
+            let prefix = diskFull.map { Capture.frontmatterPrefix($0) } ?? dailyPrefix
+            let existedBefore = dailyHasFile
+            do {
+                try VaultWriter(root: reader.root).writeAtomic(path: path, content: prefix + newBody)
+                dailyBase = newBody
+                dailyPrefix = prefix
+                dailyContent = prefix + newBody
+                dailyHasFile = true
+                dailySave = .saved
+                dailyError = nil
+                if !existedBefore { reloadNotes() }
+            } catch {
+                dailyError = error.localizedDescription
+                dailySave = .unsaved
+            }
+        case .clean(let body):
+            dailyHasFile = exists
+            dailyContent = diskFull ?? ""
+            dailyPrefix = diskFull.map { Capture.frontmatterPrefix($0) } ?? ""
+            dailyBase = body ?? ""
+            dailyDraft = dailyBase
+            dailySave = .saved
+            dailyConflict = nil
+        case .conflict(let body):
+            dailyConflict = DiskConflict(missing: body == nil)
+            dailySave = .unsaved
+        }
+    }
+
+    /// Writes any pending editor changes now (before switching notes, saving a capture, or quitting).
+    func flushPendingSaves() {
+        if editing, selectedPath != nil, dailyDate == nil { flushNoteSave() }
+        if dailyDate != nil { flushDailySave() }
+    }
+
+    /// Never lose a word: a dirty draft held by a disk conflict is written to a conflict copy beside the
+    /// note before navigating away or quitting. Returns false when even the copy could not be written, so
+    /// the caller stays put.
+    @discardableResult
+    private func preserveConflictedDrafts() -> Bool {
+        if let date = dailyDate, dailyConflict != nil, dailyDraft != dailyBase {
+            do {
+                _ = try conflictCopy(Daily.dailyPath(date), content: dailyDraft)
+                dailyConflict = nil
+                dailyError = nil
+                dailyDraft = dailyBase
+                dailySave = .saved
+            } catch {
+                dailyError = error.localizedDescription
+                return false
+            }
+        }
+        if dailyDate == nil, let path = selectedPath, noteConflict != nil, draft != noteBase {
+            do {
+                _ = try conflictCopy(path, content: draft)
+                noteConflict = nil
+                noteError = nil
+                draft = noteBase
+                noteSave = .saved
+            } catch {
+                noteError = error.localizedDescription
+                return false
+            }
+        }
+        return true
+    }
+
+    // MARK: - Disk conflicts (D125)
+
+    func keepBothOnConflict() {
+        if dailyDate != nil {
+            keepDailyCopy()
+        } else {
+            keepNoteCopy()
+        }
+    }
+
+    /// The disk-version button arms on the first click and applies on the second, like capture Discard.
+    func useDiskOnConflict() {
+        guard discardEditsArmed else {
+            discardEditsArmed = true
+            return
+        }
+        discardEditsArmed = false
+        if dailyDate != nil {
+            applyDailyDisk()
+        } else {
+            applyNoteDisk()
+        }
+    }
+
+    private func conflictCopy(_ originalPath: String, content: String) throws -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HHmmss"
+        let stamp = formatter.string(from: Date())
+        let writer = VaultWriter(root: reader.root)
+        for attempt in 0..<1000 {
+            let candidate = NoteEditor.conflictCopyPath(originalPath, stamp: stamp, attempt: attempt)
+            do {
+                try writer.create(path: candidate, content: content)
+                return candidate
+            } catch WriterError.exists {
+                continue
+            }
+        }
+        throw WriterError.io("could not find a free conflict copy name")
+    }
+
+    private func keepNoteCopy() {
+        guard let path = selectedPath else { return }
+        do {
+            let copy = try conflictCopy(path, content: draft)
+            resetNoteEdit()
+            reloadNotes()
+            select(copy, edit: true)
+        } catch {
+            noteError = error.localizedDescription
+        }
+    }
+
+    private func applyNoteDisk() {
+        guard let path = selectedPath else { return }
+        let disk: String?
+        if FileManager.default.fileExists(atPath: reader.root.appendingPathComponent(path).path) {
+            disk = try? reader.readNote(path: path)
+        } else {
+            disk = nil
+        }
+        noteConflict = nil
+        noteError = nil
+        noteBase = disk ?? ""
+        draft = disk ?? ""
+        content = disk ?? ""
+        noteSave = .saved
+        if disk == nil {
+            resetNoteEdit()
+            reloadNotes()
+        }
+    }
+
+    private func keepDailyCopy() {
+        guard let date = dailyDate else { return }
+        do {
+            let copy = try conflictCopy(Daily.dailyPath(date), content: dailyDraft)
+            dailyConflict = nil
+            dailyError = nil
+            dailySave = .saved
+            dailyDraft = dailyBase
+            reloadNotes()
+            select(copy, edit: true)
+        } catch {
+            dailyError = error.localizedDescription
+        }
+    }
+
+    private func applyDailyDisk() {
+        guard let date = dailyDate else { return }
+        let path = Daily.dailyPath(date)
+        let file = reader.root.appendingPathComponent(path)
+        let exists = FileManager.default.fileExists(atPath: file.path)
+        let full = exists ? ((try? reader.readNote(path: path)) ?? "") : ""
+        dailyConflict = nil
+        dailyError = nil
+        dailyHasFile = exists
+        dailyContent = exists ? full : ""
+        dailyPrefix = exists ? Capture.frontmatterPrefix(full) : ""
+        dailyBase = exists ? Capture.bodyAfterFrontmatter(full) : ""
+        dailyDraft = dailyBase
+        dailySave = .saved
+    }
+
+    func openCapture(destination: CaptureDestination? = nil, folder: String? = nil) {
         if let destination {
             captureDestination = destination
+        }
+        if let folder {
+            captureFolder = folder
         }
         discardArmed = false
         captureError = nil
@@ -263,7 +810,9 @@ final class ReaderModel: ObservableObject {
 
     /// Discard takes a second click while there are typed words, like the web's armed button.
     func requestDiscard() {
-        if captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        let words = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = captureTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if words.isEmpty && title.isEmpty {
             discardCapture()
             return
         }
@@ -279,12 +828,15 @@ final class ReaderModel: ObservableObject {
         discardArmed = false
         captureError = nil
         captureText = ""
+        captureTitle = ""
         captureAlsoLog = false
+        captureFolder = "Inbox"
     }
 
     func saveCapture() {
         let text = captureText
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        flushPendingSaves()
         let settings = Daily.loadSettings(using: reader)
         dailySettings = settings
         let current = Daily.computeToday(now: Date(), settings: settings)
@@ -317,13 +869,35 @@ final class ReaderModel: ObservableObject {
                     }
                     navigate = { [weak self] in self?.select(path) }
                 }
+            case .note:
+                let fresh = (try? reader.listNotes()) ?? notes
+                let target = Capture.captureTarget(
+                    titleInput: captureTitle,
+                    text: text,
+                    folder: captureFolder,
+                    existingPaths: fresh.map(\.path)
+                )
+                switch target {
+                case .failed(let message):
+                    captureError = message
+                    return
+                case .ok(let path, let title):
+                    try writer.create(path: path, content: Capture.captureBody(text))
+                    if captureAlsoLog {
+                        let log = Capture.logEntry(title: title, time: current.time)
+                        try writer.append(path: current.path, entry: log)
+                    }
+                    navigate = { [weak self] in self?.select(path, edit: true) }
+                }
             }
             reloadNotes()
             captureOpen = false
             discardArmed = false
-            captureError = nil
+                captureError = nil
             captureText = ""
+            captureTitle = ""
             captureAlsoLog = false
+            captureFolder = "Inbox"
             navigate?()
         } catch {
             captureError = error.localizedDescription
@@ -336,7 +910,13 @@ final class ReaderModel: ObservableObject {
             defaults.removeObject(forKey: Self.draftKey)
             return
         }
-        let draft = StoredDraft(text: captureText, destination: captureDestination.rawValue, alsoLog: captureAlsoLog)
+        let draft = StoredDraft(
+            text: captureText,
+            destination: captureDestination.rawValue,
+            alsoLog: captureAlsoLog,
+            title: captureTitle,
+            folder: captureFolder
+        )
         if let data = try? JSONEncoder().encode(draft) {
             defaults.set(data, forKey: Self.draftKey)
         }
@@ -367,6 +947,12 @@ final class ReaderModel: ObservableObject {
             case "d":
                 self.openToday()
                 return nil
+            case "e":
+                if self.selectedPath != nil, self.dailyDate == nil {
+                    self.setEditing(!self.editing)
+                    return nil
+                }
+                return event
             default:
                 return event
             }
@@ -594,6 +1180,8 @@ struct ReaderView: View {
                     case .folder(let node, let depth, let open):
                         FolderButtonRow(node: node, depth: depth, open: open) {
                             model.toggleFolder(node.path)
+                        } onAdd: {
+                            model.openCapture(destination: .note, folder: node.path)
                         }
                     case .note(let note, let depth):
                         FolderNoteRow(note: note, depth: depth, selected: model.selectedPath == note.path) {
@@ -754,19 +1342,51 @@ struct ReaderView: View {
 
     private func noteDetail(path: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(VaultReader.title(for: path))
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
-                    .foregroundStyle(Color.inkText)
-                Text(path)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Color.inkFaint)
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(VaultReader.title(for: path))
+                        .font(.system(size: 22, weight: .semibold, design: .serif))
+                        .foregroundStyle(Color.inkText)
+                    Text(path)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color.inkFaint)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 10) {
+                    Text(model.noteSave.label)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(model.noteSave == .unsaved ? Color.inkAlert : Color.inkFaint)
+                    ModePill(editing: model.editing) { next in
+                        model.setEditing(next)
+                    }
+                }
+                .padding(.bottom, 2)
             }
             .padding(.horizontal, 36)
             .padding(.top, 28)
             .padding(.bottom, 14)
             Rectangle().fill(Color.inkRule).frame(height: 1)
-            if let readError = model.readError {
+            if model.noteConflict != nil || model.noteError != nil {
+                ConflictBanner(
+                    conflict: model.noteConflict,
+                    error: model.noteError,
+                    armed: model.discardEditsArmed,
+                    onKeepBoth: { model.keepBothOnConflict() },
+                    onUseDisk: { model.useDiskOnConflict() }
+                )
+            }
+            if model.editing {
+                NoteTextEditor(text: Binding(
+                    get: { model.draft },
+                    set: { model.setDraft($0) }
+                ))
+                .frame(maxWidth: 680, maxHeight: .infinity)
+                .padding(.horizontal, 32)
+                .padding(.top, 28)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .id(path)
+            } else if let readError = model.readError {
                 Text(readError)
                     .font(.system(size: 13))
                     .foregroundStyle(Color.inkAlert)
@@ -865,36 +1485,149 @@ private struct FolderButtonRow: View {
     let depth: Int
     let open: Bool
     let action: () -> Void
+    let onAdd: () -> Void
 
     var body: some View {
-        Button {
-            action()
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: open ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Color.inkFaint)
-                    .frame(width: 10)
-                Image(systemName: open ? "folder.fill" : "folder")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.inkDim)
-                Text(node.name)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Color.inkText)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text("\(node.count) notes")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(Color.inkFaint)
-                    .lineLimit(1)
+        HStack(spacing: 0) {
+            Button {
+                action()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.inkFaint)
+                        .frame(width: 10)
+                    Image(systemName: open ? "folder.fill" : "folder")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.inkDim)
+                    Text(node.name)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.inkText)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text("\(node.count) notes")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.inkFaint)
+                        .lineLimit(1)
+                }
+                .padding(.leading, 10 + CGFloat(depth) * 16)
+                .padding(.trailing, 4)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.leading, 10 + CGFloat(depth) * 16)
-            .padding(.trailing, 9)
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            Button {
+                onAdd()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.inkDim)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("New note in \(node.name)")
+            .accessibilityLabel("New note in \(node.name)")
+            .padding(.trailing, 4)
+        }
+    }
+}
+
+/// The Reading | Editing segmented pill (D125): accent text on accent-soft when active.
+private struct ModePill: View {
+    let editing: Bool
+    let onSelect: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment(title: "Reading", active: !editing) { onSelect(false) }
+            segment(title: "Editing", active: editing) { onSelect(true) }
+        }
+        .padding(2)
+        .background(Color.inkSunk)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(Color.inkRule, lineWidth: 1)
+        )
+    }
+
+    private func segment(title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12.5, weight: active ? .medium : .regular))
+                .foregroundStyle(active ? Color.inkAccent : Color.inkDim)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(active ? Color.inkAccentSoft : Color.clear)
+                )
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// The banner that pauses saving on an external change (D125): Keep both writes the draft to a conflict
+/// copy beside the note; Use the disk version arms on the first click and applies on the second.
+struct ConflictBanner: View {
+    let conflict: DiskConflict?
+    let error: String?
+    let armed: Bool
+    let onKeepBoth: () -> Void
+    let onUseDisk: () -> Void
+    var inset: CGFloat = 36
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.inkAlert)
+            Text(message)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Color.inkText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if let conflict {
+                Button(armed ? "Tap again to discard edits" : (conflict.missing ? "Close this note" : "Use the disk version")) {
+                    onUseDisk()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundStyle(armed ? Color.inkAlert : Color.inkDim)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color.inkSunk))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .stroke(armed ? Color.inkAlert : Color.inkRuleStrong, lineWidth: 1)
+                )
+                Button("Keep both") {
+                    onKeepBoth()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.inkAccentInk)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color.inkAccent))
+            }
+        }
+        .padding(.horizontal, inset)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.inkAlertSoft)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.inkRule).frame(height: 1)
+        }
+    }
+
+    private var message: String {
+        if let error { return "Could not save: \(error)" }
+        guard let conflict else { return "Could not save." }
+        return conflict.missing ? "This note was removed on disk." : "This note changed on disk."
     }
 }
 
