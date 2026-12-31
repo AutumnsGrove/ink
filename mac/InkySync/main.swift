@@ -284,7 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             conflictMenu.addItem(unknown)
         } else {
             for item in items {
-                let title = item.message.map { "\(item.path) — \($0)" } ?? item.path
+                let title = item.message.map { "\(item.path): \($0)" } ?? item.path
                 let entry = NSMenuItem(title: title, action: #selector(revealConflict(_:)), keyEquivalent: "")
                 entry.target = self
                 conflictTargets.append(conflictURL(for: item))

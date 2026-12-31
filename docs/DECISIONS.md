@@ -2750,6 +2750,6 @@ see which note it was.
   path, copy path (when a conflict copy exists), kind, reason, message and time. `ClearConflicts` clears
   both count and items.
 - **Menu bar:** the single Dismiss item becomes a **Conflicts (N)** submenu listing each notice as
-  `<path> — <message>`; clicking one reveals the note or its conflict copy in Finder, followed by
+  `<path>: <message>`; clicking one reveals the note or its conflict copy in Finder, followed by
   Dismiss conflict notices. The count and header stay as they were.
 - **Verified:** agent tests pass; `mac/InkySync/build.sh` builds the bundle.
