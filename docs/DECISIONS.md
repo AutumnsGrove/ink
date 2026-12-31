@@ -2589,4 +2589,64 @@ atomic saves, `⌘N` new note, the Reading/Editing toggle and Today's Body card.
   title and folder too.
 - **Today Body:** the Body card becomes the writing surface in place (web parity: DailyScreen renders
   the editor inline), with the quiet save word in the card head; Captured today and the calendar stay.
-- **Status:** `mockups/desktop-m3.html` records the frames; not built yet.
+- **Status:** `mockups/desktop-m3.html` records the frames; landed 2026-12-30 (D126).
+
+## D126 — Building M3a: the native note editor, capture New note, Today Body
+
+Settled while building the first M3 slice designed in D125.
+
+- **Editing a note:** the note header carries the `Reading | Editing` pill and the quiet save word
+  (`Saving…` / `Saved` / `Not saved`); `e` toggles when no text field has focus. Editing is the same
+  680 pt serif 17 pt / 6 pt line-spacing column as Reading, a native `NSTextView` with the markdown
+  bytes visible, accent caret, standard undo and selection (D109, D125). The format bar, properties panel
+  and live preview stay later.
+- **Saves:** typing debounces 500 ms (the web's `SAVE_DEBOUNCE_MS`) then writes with the D116 atomic
+  temp-file + rename; leaving Editing, choosing another note, save in capture, and window close or quit
+  flush first. Leaving Editing is blocked while a disk conflict is unresolved.
+- **Disk changes:** the one-second poll and every save compare the disk bytes to the editor's base. A
+  clean draft adopts the disk bytes; a dirty draft with moved disk pauses saving and shows a banner:
+  `Keep both` writes the draft to a sibling conflict copy named like the Go agent's
+  (`Note (conflict YYYY-MM-DD HHMMSS).md`, counter on collision) and opens that copy in Editing, leaving
+  the disk version untouched; `Use the disk version` arms on the first click (`Tap again to discard
+  edits`) then loads the disk bytes, closing a removed note. Navigating away, closing the window or
+  quitting with an unresolved dirty conflict writes the conflict copy automatically first.
+- **Today Body:** the Body card is always the writing surface for the daily note, with the quiet save
+  word in the card head (hidden for a blank day with no file yet). Saves write the raw frontmatter prefix
+  plus the body (`Capture.frontmatterPrefix` + `bodyAfterFrontmatter`, scanned by unicode scalar so CRLF
+  works); a missing today file is created on the first body save, never on a read. Capture's Today
+  destination flushes the body draft before appending.
+- **New note (`⌘N`, File > New note; the capture sheet's New note pill first):** title field (optional;
+  blank derives from the first line, collisions get ` 2`, ` 3`), folder chip offering `(top level)`
+  first, then Inbox, then the vault's folders (D96), starting at Inbox each time (D74), and the also-log
+  toggle; Save creates `Folder/Title.md` with the capture body and opens it in Editing. Fleeting and
+  Today are unchanged. The kept capture draft now also keeps the title and folder.
+- **Folder rows:** each folder row in the Folders tab carries the web's `+`, opening capture with New
+  note selected in that folder (`(top level)` for the root row).
+- **Pure rules:** `CaptureDestination` (New note, Fleeting, Today in web pill order),
+  `Capture.frontmatterPrefix`, `NoteEditor.decide` and `NoteEditor.conflictCopyPath` live in
+  `InkyLettersCore` with Swift Testing checks; `test.sh` runs 69 tests.
+
+## D127 — The desktop poll runs on the main actor
+
+Settled 2026-12-30 from her report ("it crashed!") right after the M3a editor opened. The crash report
+(`InkyLetters-2026-12-30-213011.ips`) aborted on AppKit's `NSMenu itemArray` assertion inside
+`AppDelegate.makeMainMenu`, reached because `ReaderModel.status` was set off the main thread:
+`ReaderModel.run()` (started by SwiftUI's `.task`) can resume on the cooperative pool, and the new
+`.commands` menu group made SwiftUI rebuild the main menu on that graph change.
+
+- **Fix:** the poll body now hops to `MainActor` (`await MainActor.run { ... }`) each tick; every other
+  model mutation already ran on the main queue (key monitor, debounce timers, window close and terminate
+  observers).
+- **Verified:** rebuilt and relaunched; still running after the check window with no new crash report;
+  `test.sh` still passes 69 tests and `build.sh` rebuilt the bundle.
+
+## D128 — Settling before leaving: flush first, then keep a conflict copy
+
+Settled 2026-12-30 from the pi-review pass on the M3a PR (#80); three data-loss paths closed:
+
+- **Order:** navigating notes, opening Today, saving a capture, closing the window and quitting run
+  `settleBeforeLeaving()`: flush pending saves first, then write any still-unsaved draft to a conflict
+  copy beside the note (a flush can discover a fresh conflict or fail to write). If even the copy cannot
+  be written, the navigation is refused and the editor stays put with the error shown.
+- **Write failures:** leaving Editing is blocked while `noteError` is set, not only while a conflict is
+  open, so a failed save cannot be discarded by toggling Reading and editing again.

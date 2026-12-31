@@ -12,5 +12,13 @@ struct InkyLettersApp: App {
         }
         .defaultSize(width: 1040, height: 700)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New note") {
+                    model.openCapture(destination: .note)
+                }
+                .keyboardShortcut("n", modifiers: .command)
+            }
+        }
     }
 }

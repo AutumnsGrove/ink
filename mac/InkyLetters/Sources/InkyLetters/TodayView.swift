@@ -101,22 +101,41 @@ struct DailyView: View {
         }
     }
 
+    /// The Body card writes the daily note in place (D125); the frontmatter bytes stay untouched.
     private var bodyCard: some View {
-        let body = Capture.bodyAfterFrontmatter(model.dailyContent)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return TodayCard(title: "Body") {
-            if body.isEmpty {
-                Text("No body yet.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color.inkFaint)
-            } else {
-                Text(markdownAttributed(body))
-                    .tint(Color.inkAccent)
-                    .font(.system(size: 15.5, design: .serif))
-                    .lineSpacing(6)
-                    .foregroundStyle(Color.inkText)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+        TodayCard(title: "Body", saveWord: model.dailySaveText) {
+            VStack(alignment: .leading, spacing: 10) {
+                if model.dailyConflict != nil || model.dailyError != nil {
+                    ConflictBanner(
+                        conflict: model.dailyConflict,
+                        error: model.dailyError,
+                        armed: model.discardEditsArmed,
+                        onKeepBoth: { model.keepBothOnConflict() },
+                        onUseDisk: { model.useDiskOnConflict() },
+                        onRetry: { model.retrySave() },
+                        inset: 12
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                NoteTextEditor(
+                    text: Binding(
+                        get: { model.dailyDraft },
+                        set: { model.setDailyDraft($0) }
+                    ),
+                    fontSize: 15.5,
+                    autoFocus: false
+                )
+                .frame(height: 180)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .topLeading) {
+                    if model.dailyDraft.isEmpty {
+                        Text("Write the day's paragraphs here.")
+                            .font(.system(size: 15.5, design: .serif))
+                            .foregroundStyle(Color.inkFaint)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .accessibilityLabel("Daily note body")
             }
         }
     }
@@ -165,14 +184,23 @@ struct DailyView: View {
 
 private struct TodayCard<Content: View>: View {
     let title: String
+    var saveWord: String? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.uppercased())
-                .font(.system(size: 12, weight: .semibold))
-                .tracking(0.72)
-                .foregroundStyle(Color.inkFaint)
+            HStack(spacing: 8) {
+                Text(title.uppercased())
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(0.72)
+                    .foregroundStyle(Color.inkFaint)
+                Spacer(minLength: 0)
+                if let saveWord {
+                    Text(saveWord)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.inkFaint)
+                }
+            }
             content()
         }
         .padding(.horizontal, 18)
@@ -259,9 +287,12 @@ struct CaptureSheetView: View {
         VStack(spacing: 0) {
             header
             VStack(alignment: .leading, spacing: 10) {
+                if model.captureDestination == .note {
+                    titleField
+                }
                 writingBox
                 metaRow
-                if model.captureDestination == .fleeting {
+                if model.captureDestination != .today {
                     Toggle("Also log it in today's journal", isOn: $model.captureAlsoLog)
                         .toggleStyle(.checkbox)
                         .font(.system(size: 12.5))
@@ -302,7 +333,7 @@ struct CaptureSheetView: View {
                         model.captureDestination = destination
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: destination == .today ? "clock" : "tray")
+                            Image(systemName: destinationIcon(destination))
                                 .font(.system(size: 11))
                             Text(destination.label)
                                 .font(.system(size: 12.5))
@@ -347,6 +378,30 @@ struct CaptureSheetView: View {
         }
     }
 
+    private func destinationIcon(_ destination: CaptureDestination) -> String {
+        switch destination {
+        case .note: return "square.and.pencil"
+        case .fleeting: return "tray"
+        case .today: return "clock"
+        }
+    }
+
+    private var titleField: some View {
+        TextField("Title, or leave empty to use the first line", text: $model.captureTitle)
+            .textFieldStyle(.plain)
+            .font(.system(size: 17, weight: .semibold, design: .serif))
+            .foregroundStyle(Color.inkText)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 10)
+            .background(Color.inkSunk)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.inkRuleStrong, lineWidth: 1)
+            )
+            .accessibilityLabel("Title")
+    }
+
     private var writingBox: some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 12).fill(Color.inkSunk)
@@ -370,29 +425,79 @@ struct CaptureSheetView: View {
     }
 
     private var placeholder: String {
-        model.captureDestination == .today
-            ? "Type a thought. It becomes today's note."
-            : "Type a thought. It waits in the slip box."
+        switch model.captureDestination {
+        case .today:
+            return "Type a thought. It becomes today's note."
+        case .fleeting:
+            return "Type a thought. It waits in the slip box."
+        case .note:
+            return "Type a thought. It becomes a new note."
+        }
     }
 
+    @ViewBuilder
     private var metaRow: some View {
         HStack(spacing: 8) {
-            Image(systemName: model.captureDestination == .today ? "clock" : "tray")
-                .font(.system(size: 11))
-                .foregroundStyle(Color.inkDim)
-            if model.captureDestination == .today {
+            switch model.captureDestination {
+            case .today:
+                Image(systemName: "clock")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.inkDim)
                 Text(model.today.path)
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(Color.inkDim)
-            } else {
+            case .fleeting:
+                Image(systemName: "tray")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.inkDim)
                 Text("Inbox, waits in the slip box")
                     .font(.system(size: 12.5))
                     .foregroundStyle(Color.inkDim)
+            case .note:
+                folderMenu
             }
             Spacer(minLength: 0)
         }
         .frame(minHeight: 26)
-        .accessibilityElement(children: .combine)
+    }
+
+    /// The folder chip (D96, D125): `(top level)` first, Inbox, then the vault's folders.
+    private var folderMenu: some View {
+        Menu {
+            ForEach(model.captureFolders, id: \.self) { folder in
+                Button {
+                    model.captureFolder = folder
+                } label: {
+                    if folder == model.captureFolder {
+                        Label(folderLabel(folder), systemImage: "checkmark")
+                    } else {
+                        Text(folderLabel(folder))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "folder")
+                    .font(.system(size: 11))
+                Text(folderLabel(model.captureFolder))
+                    .font(.system(size: 12.5))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10))
+            }
+            .foregroundStyle(Color.inkDim)
+            .padding(.horizontal, 9)
+            .frame(minHeight: 32)
+            .background(Color.inkSunk)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color.inkRule, lineWidth: 1)
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Folder: \(folderLabel(model.captureFolder))")
     }
 
     private var actions: some View {

@@ -4,8 +4,7 @@ Status: side track started 2026-12-26 (D108, D109). The native SwiftUI app at `m
 long-term desktop replica and editor (S13, D15, D36); the current `InkySync` menu-bar app and
 `cmd/inkagent` mirror are the temporary sync bridge (D104) until the desktop app owns the folder itself.
 M0 reader and M1 shell parity landed 2026-12-26 (D108, D111); M2 Today + capture landed 2026-12-27
-(D112, D116); the first M3 slice (the note editor) is designed and mockup-approved 2026-12-30
-(D125), not built yet.
+(D112, D116); **the first M3 slice (the note editor) landed 2026-12-30** (D125, D126).
 This file is the design brief for the desktop app: how it should look and feel, how it maps to the web
 UI, and the slow milestone path. `PLAN.md` still owns what and why; settled calls go to
 `docs/DECISIONS.md`.
@@ -17,11 +16,12 @@ the Inky Letters web app, not like a different product. The server vault stays c
 writer (D2); the desktop app works on the folder in front of it and syncs through the same contract as
 every other device.
 
-- **Now:** reader with the M1 shell and the M2 Today + capture write path, sync state from the running
-  Go agent, side-track PRs into `main`; the first M3 slice (the note editor) is designed and ready to
-  build.
-- **Next:** M3 general editing and navigation parity (note editor, new note, search, switcher, graph,
-  backlinks, slip box, settings, history and trash; attachments after editing lands).
+- **Now:** the reader with the M1 shell, the M2 Today + capture write path, and the first M3 slice (the
+  note editor: writing an existing note with atomic saves and conflict copies, `⌘N` New note in the
+  capture sheet, Today's Body card in place), sync state from the running Go agent, side-track PRs into
+  `main`.
+- **Next:** the rest of M3: note menu, search, quick switcher, graph, backlinks, slip box, settings,
+  history and trash, then attachments.
 - **Then:** M4 a Swift sync client held to the shared fixtures (the Go agent stays the sync engine
   until then) and one app with the menu-bar extra (D110).
 
@@ -148,39 +148,45 @@ The M2 slice is drawn in `mockups/desktop-m2.html` and built; the web's daily ru
   strong rule and shadow; header `Capture` with destination pills and close; serif writing box; destination
   line (`Journal/YYYY/YYYY-MM-DD.md` for Today, `Inbox, waits in the slip box` for Fleeting); hint
   `⌘↩ sends. The day comes from your home time zone.`; Discard and accent Save.
-- **Destinations in M2: Today and Fleeting (Inbox).** Today appends a `- HH:MM text` capture line to the
-  daily note (continuation lines indented two spaces, leading newline only when the head is non-empty and
-  lacks one). Fleeting derives the title from the text (first line stripped of markdown/list markers, first
-  six words, collisions get ` 2`, ` 3`), writes `Inbox/<title>.md` with the `fleeting` frontmatter tag, and
-  offers the web's `Also log it in today's journal` toggle (off by default) adding
-  `- HH:MM Captured [[Title]]` to today. New note with its folder picker waits for M3.
+- **Destinations: Today and Fleeting (Inbox) in M2; New note joined in M3a (D125, D126).** Today appends
+  a `- HH:MM text` capture line to the daily note (continuation lines indented two spaces, leading newline
+  only when the head is non-empty and lacks one). Fleeting derives the title from the text (first line
+  stripped of markdown/list markers, first six words, collisions get ` 2`, ` 3`), writes
+  `Inbox/<title>.md` with the `fleeting` frontmatter tag, and offers the web's
+  `Also log it in today's journal` toggle (off by default) adding `- HH:MM Captured [[Title]]` to today.
 - **Entry points:** the `+` button in the sidebar footer, the `n` shortcut, and `Add to today` on the
   Today screen; `d` opens Today. `⌘↩` saves; Escape or close keeps the draft (device-local, like D95);
   Discard clears it. The last destination is remembered. Writes are atomic temp-file + rename (fsync file
   and folder); the Go agent uploads them as normal sync ops.
 
-### Editing (M3 first slice, designed 2026-12-30, D125)
+### Editing (M3 first slice, landed 2026-12-30, D125, D126)
 
-The first M3 slice is the note editor, mockup-approved in `mockups/desktop-m3.html`; not built yet.
+The first M3 slice is the note editor, mockup-approved and built in `mockups/desktop-m3.html` (D126).
 
 - **Mode control:** a `Reading | Editing` segmented pill at the right of the note header, the quiet save
-  word beside it; `e` toggles. Both modes visible at once, like the capture sheet's pills.
-- **Writing surface:** the writing surface is the same 680 pt serif 17 pt / 1.7 column as Reading, with
-  the markdown bytes visible (markers not dimmed, no live-preview styling yet per D109). The editor is a
-  native SwiftUI text surface; the format bar and properties panel stay for later.
-- **Save state:** a quiet word in the note header: `Saving…` while the debounce flushes, `Saved` at rest.
-  Saves are debounced atomic temp-file + rename (fsync file and folder), the same writer as capture
-  (invariant 4), flushed when leaving the note, switching to Reading, or closing the window. If the file
-  changes on disk mid-edit, saving pauses and a banner above the note settles it; the copy and the exact
-  behaviour are settled while building and recorded in the decisions log.
+  word beside it; `e` toggles (ignored while typing in a text view). Both modes visible at once, like the
+  capture sheet's pills.
+- **Writing surface:** the same 680 pt serif 17 pt / 1.7 column as Reading, with the markdown bytes
+  visible (markers not dimmed, no live-preview styling yet per D109). The editor is a native `NSTextView`
+  in a SwiftUI wrapper; the format bar and properties panel stay for later.
+- **Save state:** a quiet word in the note header: `Saving…` while the 500 ms debounce flushes, `Saved`
+  at rest, `Not saved` while a conflict or failure holds the draft. Saves are atomic temp-file + rename
+  (fsync file and folder), the same writer as capture (invariant 4), flushed when leaving Editing, the
+  note, or closing the window or quitting. Disk changes are checked on every save and by the one-second
+  poll: a clean draft adopts the disk bytes; a dirty draft pauses saving and shows a banner above the
+  note. `Keep both` writes the draft to a sibling conflict copy named like the agent's
+  (`Note (conflict YYYY-MM-DD HHMMSS).md`) and opens that copy in Editing; `Use the disk version` arms
+  once (`Tap again to discard edits`) then loads the disk bytes. Navigating away, closing the window or
+  quitting with an unresolved dirty conflict writes the conflict copy automatically.
 - **New note (`⌘N`):** opens the capture sheet with the `New note` pill first (pills: New note, Fleeting,
-  Today, web parity); title field (optional, first line used if empty), folder chip starting at `Inbox`
-  each time (D74), also-log toggle; Save creates `Folder/Title.md` and opens it in Editing. Folder rows
-  in the sidebar get the web's `+` opening the sheet pointed at that folder (D103). Kept drafts cover
-  the title and folder too.
-- **Today Body:** on the Today screen the Body card becomes the writing surface in place (web parity:
-  DailyScreen renders the editor inline), with the quiet save word in the card head; Captured today and
-  the calendar stay.
+  Today, web parity); title field (optional, first line used if empty), folder chip listing `(top level)`,
+  Inbox and the vault's folders (D96) starting at Inbox each time (D74), also-log toggle; Save creates
+  `Folder/Title.md` and opens it in Editing. Folder rows in the sidebar get the web's `+` opening the
+  sheet pointed at that folder (D103). Kept drafts cover the title and folder too.
+- **Today Body:** on the Today screen the Body card is the writing surface for the daily note in place
+  (web parity: DailyScreen renders the editor inline), with the quiet save word in the card head;
+  Captured today and the calendar stay. Saves write the raw frontmatter prefix plus the body; a missing
+  today file is created on the first body save, never on a read.
 
 ### Detail column (right)
 
@@ -188,9 +194,9 @@ The first M3 slice is the note editor, mockup-approved in `mockups/desktop-m3.ht
 - **Reading mode** (now): note title + path header (`title` serif 22 pt, path mono 11 pt faint), a hairline
   rule, then the note body in the centered 680 pt serif column with selectable text. Markdown renders
   inline-only for now; headings/properties/lists/renderers expand with the reading panes.
-- **Editor** (designed M3 first slice, D125): the same column becomes the writing surface; the web's Live
-  Preview (D3) is the target feel, but the first editor is a native SwiftUI text surface (D109). `e`
-  toggles Reading/Editing.
+- **Editor** (now, D125, D126): the same column becomes the writing surface; the web's Live Preview (D3)
+  is the target feel, but the first editor is a native SwiftUI text surface (D109). `e` toggles
+  Reading/Editing.
 - **Empty state**: quiet `doc.text` icon, `Choose a note to read`, and the mirror folder path in mono.
 - **Backlinks** (later): footer strip or slide-over on the web (D17); on Mac a subtle footer/tab in the
   reading column, matching the web's Links panel content when it opens.
@@ -204,9 +210,9 @@ The web keyboard map (D98) adapted to macOS menus:
 | Quick switcher | `⌘K` | later; searches notes and files |
 | Command palette | `⌘⇧P` | later; grouped commands |
 | Search | `⌘⇧F` | later; full search screen |
-| New note / capture | `⌘N` / `n` | `n` opens capture (M2); `⌘N` waits for M3 |
+| New note / capture | `⌘N` / `n` | `⌘N` opens capture as New note; `n` opens capture on the remembered destination |
 | Daily note | `d` | opens Today (M2); `⌘↩` saves capture, Escape closes keeping the draft |
-| Toggle Reading/Editing | `e` | when editing lands |
+| Toggle Reading/Editing | `e` | toggles a note between Reading and Editing (ignored while typing) |
 | Graph | `g` | later |
 | Settings | `⌘,` | own Settings scene; mirrors web Settings sections |
 | Sync now / Open folder / Pause | menu items | while the Go agent owns sync, commands forward through the agent's `control` file |
@@ -246,11 +252,11 @@ mark and sync state/controls), so sync status stays visible when the window is c
 | Shell / Rail | Mac split view sidebar (D109, D111) | **landed** M1 |
 | Drawer > Recents / Folders / Tags | Sidebar tabs with the same rules | **landed** M1 |
 | NoteColumn + ReadingPane | Detail reading column, tokens/type/width | **landed** M1 |
-| EditorPane + FormatBar + PropertiesPanel | SwiftUI editor, then format bar/properties | editor **designed** M3a (D125); format bar/properties later |
-| CaptureSheet | Centered modal; `+`/`n`; Today + Fleeting (Inbox) in M2, New note **designed** M3a | **landed** M2 |
+| EditorPane + FormatBar + PropertiesPanel | SwiftUI editor, then format bar/properties | editor **landed** M3a (D126); format bar/properties later |
+| CaptureSheet | Centered modal; `+`/`n`; Today + Fleeting (Inbox) in M2, New note in M3a | **landed** M2, New note **landed** M3a (D126) |
 | Switcher / Command palette / CommandList | `⌘K`, `⌘⇧P` | M3 |
 | SearchScreen (word + related by meaning) | `⌘⇧F` | M3 |
-| DailyScreen | `d` Today screen; any daily note opens it; Body edits in place in M3a | **landed** M2; Body **designed** M3a (D125) |
+| DailyScreen | `d` Today screen; any daily note opens it; Body edits in place | **landed** M2; Body **landed** M3a (D126) |
 | SlipBox | Inbox / fleeting notes flow | M3 |
 | GraphScreen | `g` graph (device graph layout) | M3 |
 | Links / backlinks + History / Trash | reading footer / panels; restore flows | M3 |
@@ -276,10 +282,10 @@ mark and sync state/controls), so sync status stays visible when the window is c
 - **M3 — General editing and the rest of navigation:** the SwiftUI note editor with atomic saves, new
   note, Reading/Editing toggle (`e`), note menu; then search, quick switcher, graph, backlinks, slip box,
   settings, history and trash. Attachments join after editing lands (D110): extend the Go agent to mirror
-  them and render images/audio inline. **First slice designed 2026-12-30 (D125, `mockups/desktop-m3.html`),
-  not built yet:** the editor with the `Reading | Editing` pill, serif column with visible markers, quiet
-  save word, `⌘N` New note in the capture sheet with its folder chip, and the Today Body card writing in
-  place.
+  them and render images/audio inline. **First slice landed 2026-12-30 (D125, D126,
+  `mockups/desktop-m3.html`):** the editor with the `Reading | Editing` pill, serif column with visible
+  markers, quiet save word and conflict copies, `⌘N` New note in the capture sheet with its folder chip
+  and folder-row `+`, and the Today Body card writing in place; the note menu and the rest follow.
 - **M4 — Swift sync client (decided):** replace the Go agent's sync role with a Swift sync client held to
   shared JSON sync fixtures with the TypeScript client (D36); the Go agent stays the sync engine until
   then. The desktop app absorbs the menu-bar extra, replacing `InkySync` as one app (D110).
@@ -292,8 +298,9 @@ Each milestone lands as its own small PR with tests and a decision/docs update w
 mac/InkyLetters/
   Package.swift          Swift Package (macOS 14+, Swift 5 language mode); core library + app + tests
   Sources/InkyLettersCore/   pure, testable logic: VaultReader, VaultWriter, AgentStatus, TagParser,
-                             FolderTree, Recents, Daily, Capture
-  Sources/InkyLetters/       SwiftUI app: InkyLettersApp, ReaderView, TodayView, ReaderModel, Theme
+                             FolderTree, Recents, Daily, Capture, NoteEditor
+  Sources/InkyLetters/       SwiftUI app: InkyLettersApp, ReaderView, TodayView, NoteTextEditor,
+                             ReaderModel, Theme
   Tests/InkyLettersTests/    Swift Testing checks for InkyLettersCore (test.sh wraps CLT plugin path)
   build.sh               swift build -c release, assemble mac/build/InkyLetters.app, render AppIcon.icns
   test.sh                runs the tests (handles Command Line Tools' Testing macro plugin path)
