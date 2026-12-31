@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addTag, isFleeting, noteTags, removeTag } from './tags';
+import { addTag, isFleeting, noteTags, removeTag, TagCache } from './tags';
 
 describe('noteTags', () => {
   it('reads frontmatter tags and inline tags, lowered and deduped', () => {
@@ -124,5 +124,26 @@ describe('isFleeting', () => {
       '[[Note|#fleeting]] [[Note #fleeting]] [x](Note.md) ![#fleeting](img.png) ##fleeting\n';
     expect(removeTag(content, 'fleeting')).toBe(content);
     expect(removeTag('Text #fleeting here.\n', 'fleeting')).toBe('Text  here.\n');
+  });
+});
+
+describe('TagCache', () => {
+  it('happy: reads tags once per body and again when the body changes', () => {
+    const cache = new TagCache();
+    const first = cache.tags('a.md', 'x #one');
+    expect(first).toEqual(['one']);
+    expect(cache.tags('a.md', 'x #one')).toBe(first);
+    expect(cache.tags('a.md', 'x #two')).toEqual(['two']);
+  });
+
+  it('bad: two notes with one body do not share an entry', () => {
+    const cache = new TagCache();
+    expect(cache.tags('a.md', '#same')).not.toBe(cache.tags('b.md', '#same'));
+  });
+
+  it('sad: finds nothing in an empty body, and frontmatter tags need no hash mark', () => {
+    const cache = new TagCache();
+    expect(cache.tags('a.md', '')).toEqual([]);
+    expect(cache.tags('b.md', '---\ntags: [plain]\n---\n')).toEqual(['plain']);
   });
 });

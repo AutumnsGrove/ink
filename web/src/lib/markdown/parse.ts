@@ -295,6 +295,8 @@ export function parseNote(content: string): ParsedNote {
       continue;
     }
     if (fenceChar !== '') continue;
+    // Only a `#` can start a tag and only a `[` a link, so most lines need no character walk.
+    if (!line.includes('#') && !line.includes('[')) continue;
     scanLine(line, addLink, addTag);
   }
   return { links, tags, aliases };

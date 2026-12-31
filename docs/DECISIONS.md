@@ -2753,3 +2753,22 @@ see which note it was.
   `<path>: <message>`; clicking one reveals the note or its conflict copy in Finder, followed by
   Dismiss conflict notices. The count and header stay as they were.
 - **Verified:** agent tests pass; `mac/InkySync/build.sh` builds the bundle.
+
+## D134 — Web load speed: skip and defer the work the first list does not need
+
+Settled 2026-12-30 after D132, asking the same of the web app. Numbered D134 on merge: D133 had been taken
+by the mirror fix while this sat in a draft PR. A device that keeps every body parsed all of them for tags
+on each list refresh and built the whole search index before showing the list.
+
+- **Measured** with `scripts/measure-web-load.mjs` (synthetic vault, 2,700 notes, 27 MB, localhost,
+  desktop, median of five reloads): list shown went from about 1,250 to 280 ms in Chromium and 2,280 to
+  240 ms in WebKit. The longest stall on a sync that found nothing went from 190 to 50 ms and from 370 to
+  20 ms. The phone layout, which holds fewer bodies, was already near 100 ms.
+- **Screening:** `parseNote` only walks lines that hold `#` or `[`.
+- **Tag cache:** tags are remembered per note for the session and re-read when the body changes.
+- **Search index:** notes are queued and indexed in 8 ms background slices; any search, picker or switcher
+  question finishes the queue first, so results are never partial (that first question may wait).
+- **Reads:** the list's three replica reads run in one transaction.
+- **Stopped here:** what remains is app startup, reading every body out of IndexedDB and one tag pass.
+  Splitting bodies from note metadata would change the replica's schema for tens of milliseconds.
+- **Not covered:** timings are against a local server, not the Le Potato over the tailnet.

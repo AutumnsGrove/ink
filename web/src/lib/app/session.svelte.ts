@@ -54,7 +54,7 @@ import {
   type PickerOption,
   type RemoteResult,
 } from './wiki';
-import { addTag, FLEETING_TAG, isFleeting, noteTags, removeTag } from './tags';
+import { addTag, FLEETING_TAG, isFleeting, noteTags, removeTag, TagCache } from './tags';
 import { DraftStore } from './draft';
 import { attachmentPath, imageMediaType, MAX_ATTACHMENT_BYTES } from './attachmentName';
 import { Trail, type Place } from '../gesture/trail';
@@ -314,7 +314,8 @@ export class InkSession {
 
   // --- search, the quick switcher and the command palette (S6b, D98) -----------------------------------
   /** The device search index: plain TS over the replica, titles always and bodies this device holds. */
-  private searchIndex = new DeviceSearchIndex();
+  private searchIndex = new DeviceSearchIndex((work) => void setTimeout(work, 0));
+  private tagCache = new TagCache();
   /** What the index was last built from, per path, so only changed notes re-index. */
   private searchIndexed = new SvelteMap<string, string>();
   /** Bumped whenever the index changes, so anything reading results reactively re-reads them. */
@@ -879,9 +880,9 @@ export class InkSession {
   /** The note list comes from the replica's index: the whole vault's titles, even offline (D39, D79). */
   async refreshNotes(): Promise<void> {
     if (!this.replica) return;
-    const local = await this.replica.read((tx) => tx.allNotes());
-    const attachments = await this.replica.read((tx) => tx.allAttachments());
-    const linkIndex = await this.replica.read((tx) => tx.allLinkIndex());
+    const [local, attachments, linkIndex] = await this.replica.read((tx) =>
+      Promise.all([tx.allNotes(), tx.allAttachments(), tx.allLinkIndex()]),
+    );
     this.aliasesByPath = new SvelteMap(linkIndex.map((r) => [r.path, r.aliases ?? []]));
     this.resolverEpoch++;
     const live = local.filter((n) => !n.deleted && !n.path.startsWith('_ink/'));
@@ -893,7 +894,7 @@ export class InkSession {
         size: n.hasBody === false ? 0 : n.content.length,
         updated_at: n.updatedAt,
         title: titleOf(n.path),
-        tags: n.hasBody === false ? (n.tags ?? []) : noteTags(n.content),
+        tags: n.hasBody === false ? (n.tags ?? []) : this.tagCache.tags(n.path, n.content),
       }))
       .sort((a, b) => b.updated_at - a.updated_at);
     const heldPaths = live.filter((n) => n.hasBody !== false).map((n) => n.path);
@@ -1499,10 +1500,10 @@ export class InkSession {
       const held = n.hasBody !== false;
       const stamp = `${n.hash}:${held ? 'body' : 'index'}`;
       if (this.searchIndexed.get(n.path) === stamp) continue;
-      this.searchIndex.set({
+      this.searchIndex.queue({
         path: n.path,
         title: titleOf(n.path),
-        tags: held ? noteTags(n.content) : (n.tags ?? []),
+        tags: held ? this.tagCache.tags(n.path, n.content) : (n.tags ?? []),
         updatedAt: n.updatedAt,
         body: held ? n.content : null,
       });

@@ -54,6 +54,8 @@ export interface SearchOptions {
 }
 
 const DEFAULT_LIMIT = 20;
+/** How long one background slice indexes queued notes before giving the page back. */
+const SLICE_MS = 8;
 /** Words kept on either side of the first hit in a snippet: 4 before, 8 after. */
 const BEFORE = 4;
 const AFTER = 8;
@@ -210,12 +212,49 @@ export class DeviceSearchIndex {
   /** Folded word -> paths holding it. */
   private byTerm = new Map<string, Set<string>>();
 
+  /** Notes waiting to be indexed, by path. */
+  private pending = new Map<string, SearchDoc>();
+  private scheduled = false;
+
+  /** `schedule` runs work later; without it, queued notes are indexed at the first question asked. */
+  constructor(
+    private schedule?: (work: () => void) => void,
+    private now: () => number = () => performance.now(),
+  ) {}
+
+  /** Like `set`, but leaves the work for a background slice, so a first load is not held up by it. */
+  queue(doc: SearchDoc): void {
+    this.pending.set(doc.path, doc);
+    this.scheduleSlice();
+  }
+
+  private scheduleSlice(): void {
+    if (this.scheduled || !this.schedule || this.pending.size === 0) return;
+    this.scheduled = true;
+    this.schedule(() => {
+      this.scheduled = false;
+      const end = this.now() + SLICE_MS;
+      for (const doc of this.pending.values()) {
+        this.set(doc);
+        if (this.now() >= end) break;
+      }
+      this.scheduleSlice();
+    });
+  }
+
+  /** Indexes whatever is still queued; every question is answered from the whole set. */
+  private flush(): void {
+    for (const doc of this.pending.values()) this.set(doc);
+  }
+
   /** Every live note currently indexed. */
   docs(): SearchDoc[] {
+    this.flush();
     return [...this.entries.values()].map((d) => d.doc);
   }
 
   size(): number {
+    this.flush();
     return this.entries.size;
   }
 
@@ -228,11 +267,13 @@ export class DeviceSearchIndex {
   }
 
   clear(): void {
+    this.pending.clear();
     this.entries.clear();
     this.byTerm.clear();
   }
 
   delete(path: string): void {
+    this.pending.delete(path);
     const old = this.entries.get(path);
     if (!old) return;
     for (const t of old.terms) {
@@ -295,6 +336,7 @@ export class DeviceSearchIndex {
   }
 
   private run(q: ParsedQuery, opts: SearchOptions, bodyOnly: boolean): SearchHit[] {
+    this.flush();
     const folder = opts.folder ? fold(opts.folder).replace(/\/+$/, '') : '';
     const tagChip = opts.tag ? fold(opts.tag).replace(/^#/, '') : '';
     const limit = opts.limit ?? DEFAULT_LIMIT;
