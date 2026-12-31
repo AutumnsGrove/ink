@@ -472,8 +472,8 @@ final class ReaderModel: ObservableObject {
         if next {
             beginEditing()
         } else {
-            // A paused conflict or a failed write keeps the editor open until it is settled.
-            guard noteConflict == nil, noteError == nil else { return }
+            // Retry the flush so a conflict or transient write failure can settle; if it still cannot
+            // write, the editor stays open with its banner.
             flushNoteSave()
             if noteConflict != nil || noteError != nil { return }
             editing = false
@@ -645,6 +645,15 @@ final class ReaderModel: ObservableObject {
         case .conflict(let body):
             dailyConflict = DiskConflict(missing: body == nil)
             dailySave = .unsaved
+        }
+    }
+
+    /// Retries a failed note or daily save from the banner's Try again button.
+    func retrySave() {
+        if dailyDate != nil {
+            flushDailySave()
+        } else if editing {
+            flushNoteSave()
         }
     }
 
@@ -1385,7 +1394,8 @@ struct ReaderView: View {
                     error: model.noteError,
                     armed: model.discardEditsArmed,
                     onKeepBoth: { model.keepBothOnConflict() },
-                    onUseDisk: { model.useDiskOnConflict() }
+                    onUseDisk: { model.useDiskOnConflict() },
+                    onRetry: { model.retrySave() }
                 )
             }
             if model.editing {
@@ -1591,6 +1601,7 @@ struct ConflictBanner: View {
     let armed: Bool
     let onKeepBoth: () -> Void
     let onUseDisk: () -> Void
+    let onRetry: () -> Void
     var inset: CGFloat = 36
 
     var body: some View {
@@ -1619,6 +1630,16 @@ struct ConflictBanner: View {
                 )
                 Button("Keep both") {
                     onKeepBoth()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.inkAccentInk)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color.inkAccent))
+            } else if error != nil {
+                Button("Try again") {
+                    onRetry()
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .semibold))

@@ -112,6 +112,7 @@ struct DailyView: View {
                         armed: model.discardEditsArmed,
                         onKeepBoth: { model.keepBothOnConflict() },
                         onUseDisk: { model.useDiskOnConflict() },
+                        onRetry: { model.retrySave() },
                         inset: 12
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 8))
