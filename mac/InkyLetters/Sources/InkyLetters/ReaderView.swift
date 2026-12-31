@@ -177,11 +177,10 @@ final class ReaderModel: ObservableObject {
         }
     }
 
-    /// Closing the window or quitting never drops a word: a dirtied conflict draft becomes a conflict
-    /// copy first, then any debounced save flushes.
+    /// Closing the window or quitting never drops a word: pending debounced saves flush first, then any
+    /// draft the flush could not write (a conflict or a write failure) becomes a conflict copy.
     private func saveEverythingOnExit() {
-        _ = preserveConflictedDrafts()
-        flushPendingSaves()
+        _ = settleBeforeLeaving()
     }
 
     var searchResults: [NoteSummary] {
@@ -252,8 +251,7 @@ final class ReaderModel: ObservableObject {
     }
 
     func select(_ path: String?, edit: Bool = false) {
-        guard preserveConflictedDrafts() else { return }
-        flushPendingSaves()
+        guard settleBeforeLeaving() else { return }
         resetNoteEdit()
         resetDailyEdit()
         guard let path else {
@@ -298,8 +296,7 @@ final class ReaderModel: ObservableObject {
 
     /// Opens the Today screen for a date without creating the note; the file appears on the first write.
     func openDaily(_ date: String) {
-        guard preserveConflictedDrafts() else { return }
-        flushPendingSaves()
+        guard settleBeforeLeaving() else { return }
         resetNoteEdit()
         dailySettings = Daily.loadSettings(using: reader)
         today = Daily.computeToday(now: Date(), settings: dailySettings)
@@ -475,10 +472,10 @@ final class ReaderModel: ObservableObject {
         if next {
             beginEditing()
         } else {
-            // A paused conflict keeps the editor open until it is settled.
-            guard noteConflict == nil else { return }
+            // A paused conflict or a failed write keeps the editor open until it is settled.
+            guard noteConflict == nil, noteError == nil else { return }
             flushNoteSave()
-            if noteConflict != nil { return }
+            if noteConflict != nil || noteError != nil { return }
             editing = false
             content = noteBase
         }
@@ -657,30 +654,38 @@ final class ReaderModel: ObservableObject {
         if dailyDate != nil { flushDailySave() }
     }
 
-    /// Never lose a word: a dirty draft held by a disk conflict is written to a conflict copy beside the
-    /// note before navigating away or quitting. Returns false when even the copy could not be written, so
-    /// the caller stays put.
+    /// Never lose a word before navigating away, closing the window or quitting: flush pending saves
+    /// first (a flush can discover a fresh conflict or fail to write), then copy any draft that is still
+    /// unsaved beside the note. Returns false when even the copy could not be written, so the caller
+    /// stays put.
     @discardableResult
-    private func preserveConflictedDrafts() -> Bool {
-        if let date = dailyDate, dailyConflict != nil, dailyDraft != dailyBase {
+    private func settleBeforeLeaving() -> Bool {
+        flushPendingSaves()
+        return preserveUnsavedDrafts()
+    }
+
+    private func preserveUnsavedDrafts() -> Bool {
+        if let date = dailyDate, dailyDraft != dailyBase {
             do {
                 _ = try conflictCopy(Daily.dailyPath(date), content: dailyDraft)
                 dailyConflict = nil
                 dailyError = nil
                 dailyDraft = dailyBase
                 dailySave = .saved
+                reloadNotes()
             } catch {
                 dailyError = error.localizedDescription
                 return false
             }
         }
-        if dailyDate == nil, let path = selectedPath, noteConflict != nil, draft != noteBase {
+        if dailyDate == nil, let path = selectedPath, editing, draft != noteBase {
             do {
                 _ = try conflictCopy(path, content: draft)
                 noteConflict = nil
                 noteError = nil
                 draft = noteBase
                 noteSave = .saved
+                reloadNotes()
             } catch {
                 noteError = error.localizedDescription
                 return false
@@ -841,7 +846,10 @@ final class ReaderModel: ObservableObject {
     func saveCapture() {
         let text = captureText
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        flushPendingSaves()
+        guard settleBeforeLeaving() else {
+            captureError = dailyError ?? noteError ?? "Could not save the open note first."
+            return
+        }
         let settings = Daily.loadSettings(using: reader)
         dailySettings = settings
         let current = Daily.computeToday(now: Date(), settings: settings)

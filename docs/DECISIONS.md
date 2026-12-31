@@ -2639,3 +2639,14 @@ Settled 2026-12-30 from her report ("it crashed!") right after the M3a editor op
   observers).
 - **Verified:** rebuilt and relaunched; still running after the check window with no new crash report;
   `test.sh` still passes 69 tests and `build.sh` rebuilt the bundle.
+
+## D128 — Settling before leaving: flush first, then keep a conflict copy
+
+Settled 2026-12-30 from the pi-review pass on the M3a PR (#80); three data-loss paths closed:
+
+- **Order:** navigating notes, opening Today, saving a capture, closing the window and quitting run
+  `settleBeforeLeaving()`: flush pending saves first, then write any still-unsaved draft to a conflict
+  copy beside the note (a flush can discover a fresh conflict or fail to write). If even the copy cannot
+  be written, the navigation is refused and the editor stays put with the error shown.
+- **Write failures:** leaving Editing is blocked while `noteError` is set, not only while a conflict is
+  open, so a failed save cannot be discarded by toggling Reading and editing again.
