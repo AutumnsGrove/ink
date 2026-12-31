@@ -67,28 +67,19 @@ public struct Backlink: Hashable, Sendable, Identifiable {
 public enum VaultLinks {
     /// Reads a note's links and frontmatter aliases, skipping frontmatter, fenced code and inline code.
     public static func parse(_ content: String) -> LinkParse {
-        let lines = splitLF(normalizeNewlines(content))
         var aliases: [String] = []
-        var bodyStart = 0
-        if lines.first == "---" {
-            if let close = lines.indices.dropFirst().first(where: { lines[$0] == "---" || lines[$0] == "..." }) {
+        var body = content[...]
+        if content.hasPrefix("---") {
+            let lines = splitLF(normalizeNewlines(content))
+            if lines.first == "---",
+               let close = lines.indices.dropFirst().first(where: { lines[$0] == "---" || lines[$0] == "..." }) {
                 aliases = frontmatterAliases(Array(lines[1..<close]))
-                bodyStart = close + 1
+                body = lines[(close + 1)...].joined(separator: "\n")[...]
             }
         }
         var links: [NoteLink] = []
         var seen = Set<NoteLink>()
-        var fence: (Character, Int)?
-        for line in lines[bodyStart...] {
-            if let opened = fenceOpen(line) {
-                if let current = fence {
-                    if opened.0 == current.0 && opened.1 >= current.1 { fence = nil }
-                } else {
-                    fence = opened
-                }
-                continue
-            }
-            if fence != nil { continue }
+        LineScan.unfenced(body, containing: UInt8(ascii: "[")) { line in
             scanLine(Array(line)) { link in
                 if seen.insert(link).inserted { links.append(link) }
             }
@@ -150,19 +141,6 @@ public enum VaultLinks {
         }
         lines.append(String(current))
         return lines
-    }
-
-    private static func fenceOpen(_ line: String) -> (Character, Int)? {
-        let chars = Array(line)
-        var spaces = 0
-        while spaces < chars.count && chars[spaces] == " " { spaces += 1 }
-        if spaces > 3 || spaces >= chars.count { return nil }
-        let c = chars[spaces]
-        guard c == "`" || c == "~" else { return nil }
-        var n = 0
-        while spaces + n < chars.count && chars[spaces + n] == c { n += 1 }
-        guard n >= 3 else { return nil }
-        return (c, n)
     }
 
     private static func scanLine(_ chars: [Character], add: (NoteLink) -> Void) {

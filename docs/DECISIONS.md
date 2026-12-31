@@ -2709,3 +2709,26 @@ Dock reopen had nothing to open).
 - **Menus:** File now carries **New note** (`⌘N`) and **New Window** (`⌘⇧N`).
 - **Verified:** closing to zero windows and reopening via `open` brought a window back on the same
   process; `test.sh` still passes 89 tests.
+
+## D132 — Desktop launch speed: a derived note cache and off-main scans
+
+Settled 2026-12-30 from her report that the desktop app was slow to show the vault on launch. The app read
+and parsed every note on the main thread at launch and again every five seconds.
+
+- **Measured** (release build, warm disk cache, 2,713 notes, 35 MB): notes on screen went from about
+  3,600 ms to 150 to 200 ms, about when the window appears. Parsed titles, tags, aliases, links and times
+  are identical to the previous parser's over the whole vault.
+- **Screening:** the tag and link parsers only build characters for lines that hold `#` or `[`.
+- **Parallel parse:** notes are parsed across all cores.
+- **Cache:** `VaultIndex` keeps each note's tags, aliases and links, keyed by modified time, size and
+  inode, in `~/Library/Caches/place.grove.inky-letters/` (mode 0600). It is derived data: the markdown
+  stays the truth, the app writes nothing new to the vault, and a damaged, foreign or missing cache is
+  rebuilt. It is also tied to the app build, so a parser change never meets old results.
+- **Launch:** the list from the last run shows at once and is checked against disk in the background, so for
+  a moment it can lag edits made while the app was closed.
+- **First launch after a build** has no usable cache: the window appears with an empty list and fills after
+  about 0.5 s.
+- **Stopped here:** what remains of a normal launch is process and SwiftUI startup. Byte-level parsers
+  would only speed up the no-cache launch, at the risk of parsing differently from the server.
+- **Tools:** `swift run -c release InkBench <vault>` times the load stages; `INK_LAUNCH_TRACE=1` prints
+  launch milliseconds and quits.

@@ -17,9 +17,11 @@ public struct TagCount: Identifiable, Hashable, Sendable {
 /// lowercase, deduplicated in first-seen order, and never a heading marker, URL fragment or word-glued `#`.
 public enum TagParser {
     public static func tags(in content: String) -> [String] {
-        let normalized = content
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
+        // Only a frontmatter block or a `#` can produce a tag.
+        guard content.hasPrefix("---") || content.utf8.contains(UInt8(ascii: "#")) else { return [] }
+        let normalized = content.utf8.contains(13)
+            ? content.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            : content
         var out: [String] = []
         var seen = Set<String>()
         func add(_ tag: String) {
@@ -30,7 +32,7 @@ public enum TagParser {
 
         let parts = splitFrontmatter(normalized)
         for tag in parts.frontmatterTags { add(tag) }
-        scanBody(parts.body, add: add)
+        LineScan.unfenced(parts.body[...], containing: UInt8(ascii: "#")) { scanLine($0, add: add) }
         return out
     }
 
@@ -111,38 +113,6 @@ public enum TagParser {
         while let last = value.last, last == "/" || last == "-" { value.removeLast() }
         guard !value.isEmpty else { return nil }
         return value.lowercased()
-    }
-
-    private static func scanBody(_ body: String, add: (String) -> Void) {
-        var fenceChar: Character = "\0"
-        var fenceLen = 0
-        for line in body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
-            if let (char, len) = fenceOpen(line) {
-                if fenceChar == "\0" {
-                    fenceChar = char
-                    fenceLen = len
-                } else if char == fenceChar && len >= fenceLen {
-                    fenceChar = "\0"
-                    fenceLen = 0
-                }
-                continue
-            }
-            if fenceChar != "\0" { continue }
-            scanLine(line, add: add)
-        }
-    }
-
-    private static func fenceOpen(_ line: String) -> (Character, Int)? {
-        let chars = Array(line)
-        var index = 0
-        while index < chars.count, chars[index] == " " { index += 1 }
-        guard index <= 3, index < chars.count else { return nil }
-        let c = chars[index]
-        guard c == "`" || c == "~" else { return nil }
-        var count = 0
-        while index + count < chars.count, chars[index + count] == c { count += 1 }
-        guard count >= 3 else { return nil }
-        return (c, count)
     }
 
     private static func scanLine(_ line: String, add: (String) -> Void) {

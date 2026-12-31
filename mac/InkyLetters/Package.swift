@@ -18,6 +18,11 @@ let package = Package(
             dependencies: ["InkyLettersCore"],
             path: "Sources/InkyLetters"
         ),
+        .executableTarget(
+            name: "InkBench",
+            dependencies: ["InkyLettersCore"],
+            path: "Sources/InkBench"
+        ),
         .testTarget(
             name: "InkyLettersTests",
             dependencies: ["InkyLettersCore"],

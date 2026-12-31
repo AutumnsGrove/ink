@@ -67,52 +67,10 @@ public struct VaultReader: Sendable {
     }
 
     /// Lists live markdown notes under the vault root, skipping hidden paths and `_ink/` (the app's own
-    /// settings folder, hidden from the note list everywhere else). Sorted by vault path.
+    /// settings folder, hidden from the note list everywhere else). Sorted by vault path. Parses every
+    /// note; the app keeps a `VaultIndex` instead.
     public func listNotes() throws -> [NoteSummary] {
-        let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: root.path) else { return [] }
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .contentModificationDateKey]
-        guard let enumerator = fileManager.enumerator(
-            at: root,
-            includingPropertiesForKeys: keys,
-            options: []
-        ) else {
-            return []
-        }
-        var notes: [NoteSummary] = []
-        for case let url as URL in enumerator {
-            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            let relative = relativePath(of: url)
-            let components = relative.split(separator: "/")
-            let hidden = components.contains { $0.hasPrefix(".") } || components.first == "_ink"
-            if hidden {
-                if isDirectory { enumerator.skipDescendants() }
-                continue
-            }
-            if isDirectory { continue }
-            guard url.pathExtension.lowercased() == "md" else { continue }
-            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey])
-            guard values?.isRegularFile == true else { continue }
-            var tags: [String] = []
-            var aliases: [String] = []
-            var links: [NoteLink] = []
-            if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) {
-                tags = TagParser.tags(in: text)
-                let parsed = VaultLinks.parse(text)
-                aliases = parsed.aliases
-                links = parsed.links
-            }
-            notes.append(NoteSummary(
-                path: relative,
-                title: VaultReader.title(for: relative),
-                folder: VaultReader.folder(for: relative),
-                modifiedAt: values?.contentModificationDate ?? .distantPast,
-                tags: tags,
-                aliases: aliases,
-                links: links
-            ))
-        }
-        return notes.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        VaultIndex(root: root).scan()
     }
 
     /// Reads one note's exact text from the vault.
@@ -165,15 +123,5 @@ public struct VaultReader: Sendable {
         guard !parts.isEmpty, !parts.contains(".."), !parts.contains(".") else {
             throw VaultError.invalidPath(path)
         }
-    }
-
-    private func relativePath(of url: URL) -> String {
-        let rootPath = root.standardizedFileURL.path
-        let path = url.standardizedFileURL.path
-        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
-        if path.hasPrefix(prefix) {
-            return String(path.dropFirst(prefix.count))
-        }
-        return url.lastPathComponent
     }
 }
