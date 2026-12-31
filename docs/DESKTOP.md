@@ -199,8 +199,9 @@ The second M3 slice is links and backlinks, mockup-approved in `mockups/desktop-
   quiet with a dashed underline; a tap opens the target note or creates it by the D89 rules (basename-only
   in the source note's folder, path-qualified at that exact path, existing case-folded match opens,
   invalid paths refused, one create per tap).
-- **Footer:** a hairline bar under the note (Reading and Editing) counts links and backlinks
-  (`Links 3 · 1 backlink`) and opens the panel; backlink chips sit on the strip below.
+- **Footer (web parity):** a hairline bar under the note (Reading and Editing) keeps the web's button, a
+  link icon and the backlink count (`1 backlink`), and opens the panel; backlink chips sit on the strip
+  below.
 - **Links panel:** a slide-over from the right over the detail column, web drawer parity; `Linked from`
   rows open the source note, `Links out` rows open their target or create a dangling one. Row second
   lines show the kind, and for links out the resolved path (`wikilink · Inbox/Reading list.md`);
@@ -225,8 +226,8 @@ The second M3 slice is links and backlinks, mockup-approved in `mockups/desktop-
   is the target feel, but the first editor is a native SwiftUI text surface (D109). `e` toggles
   Reading/Editing.
 - **Empty state**: quiet `doc.text` icon, `Choose a note to read`, and the mirror folder path in mono.
-- **Backlinks** (later): footer strip or slide-over on the web (D17); on Mac a subtle footer/tab in the
-  reading column, matching the web's Links panel content when it opens.
+- **Links and backlinks** (designed M3b, D129): the hairline footer bar with the backlink count and
+  chips, and a slide-over Links panel over the reading column; see the Links and backlinks section.
 
 ### Menus, shortcuts and native Mac behaviour
 
@@ -307,15 +308,15 @@ mark and sync state/controls), so sync status stays visible when the window is c
   drafts and `n`/`d`/`⌘↩` keys. Pure logic in `InkyLettersCore` (Daily, Capture, VaultWriter) with Swift
   Testing checks. Mockup: `mockups/desktop-m2.html`.
 - **M3 — General editing and the rest of navigation:** the SwiftUI note editor with atomic saves, new
-  note, Reading/Editing toggle (`e`), note menu; then search, quick switcher, graph, backlinks, slip box,
-  settings, history and trash. Attachments join after editing lands (D110): extend the Go agent to mirror
-  them and render images/audio inline. **First slice landed 2026-12-30 (D125, D126,
-  `mockups/desktop-m3.html`):** the editor with the `Reading | Editing` pill, serif column with visible
-  markers, quiet save word and conflict copies, `⌘N` New note in the capture sheet with its folder chip
-  and folder-row `+`, and the Today Body card writing in place; the note menu and the rest follow.
-  **Second slice designed 2026-12-30 (D129, `mockups/desktop-links.html`), not built yet:** clickable
-  wikilinks in Reading, the Links footer strip and slide-over panel, dangling link create and the `[[`
-  link picker in the editor.
+  note, Reading/Editing toggle (`e`), note menu; then search, quick switcher, graph, slip box, settings,
+  history and trash (links and backlinks are the second slice below). Attachments join after editing
+  lands (D110): extend the Go agent to mirror them and render images/audio inline. **First slice landed
+  2026-12-30 (D125, D126, `mockups/desktop-m3.html`):** the editor with the `Reading | Editing` pill,
+  serif column with visible markers, quiet save word and conflict copies, `⌘N` New note in the capture
+  sheet with its folder chip and folder-row `+`, and the Today Body card writing in place; the note menu
+  and the rest follow. **Second slice designed 2026-12-30 (D129, `mockups/desktop-links.html`), not
+  built yet:** clickable wikilinks in Reading, the Links footer strip and slide-over panel, dangling
+  link create and the `[[` link picker in the editor.
 - **M4 — Swift sync client (decided):** replace the Go agent's sync role with a Swift sync client held to
   shared JSON sync fixtures with the TypeScript client (D36); the Go agent stays the sync engine until
   then. The desktop app absorbs the menu-bar extra, replacing `InkySync` as one app (D110).
@@ -367,7 +368,6 @@ Settled 2026-12-26 (Q&A round 38, D110):
 Settled 2026-12-30 (Q&A round 54, D129), the links and backlinks mockup:
 
 - **Links panel:** slide-over from the right, opened from the footer bar.
-- **Footer:** counts links and backlinks and opens the panel; backlink chips below.
 - **`[[` picker:** rides along in this slice.
 - **Row detail:** kind plus resolved path, as drawn.
 

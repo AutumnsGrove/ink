@@ -2660,8 +2660,6 @@ editor. Designed; not built yet.
 
 - **Links panel:** a slide-over from the right over the detail column, opened from the footer bar (web
   drawer parity, D17); the reading column stays 680 pt when it is closed.
-- **Footer:** the hairline bar under the note counts links and backlinks ("Links 3 · 1 backlink") and
-  opens the panel; backlink chips sit on the strip below.
 - **Panel rows:** Linked from shows the title and kind; Links out shows the title, the kind and the
   resolved path (`wikilink · Inbox/Reading list.md`); dangling rows say `not written yet · click to
   create` and create on click (D89 rules).
@@ -2669,4 +2667,7 @@ editor. Designed; not built yet.
   (title/path matches, empty query lists recent notes, a Create note row for unmatched names, Enter
   inserts the basename or the path when the name is shared, arrows move, Escape closes leaving the text
   literal, `|` closes it). `![[` and body FTS stay later.
+- **Footer and chips (web parity, drawn in the mockup, not a round 54 question):** the hairline bar
+  under the note keeps the web's button, a link icon and the backlink count (`1 backlink`), and opens the
+  panel; backlink chips sit on the strip below.
 - **Status:** `mockups/desktop-links.html` records the frames; not built yet.
