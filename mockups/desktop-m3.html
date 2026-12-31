@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inky Letters desktop — M3 editor mockups</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #15120f;
+    --raised: #1c1814;
+    --sunk: #100d0b;
+    --hover: #241e18;
+    --rule: #2c2620;
+    --rule-strong: #40362c;
+    --ink: #ece5da;
+    --ink-dim: #a99e8f;
+    --ink-faint: #8d8274;
+    --accent: #d9a066;
+    --accent-ink: #1b130b;
+    --accent-soft: rgba(217, 160, 102, 0.16);
+    --accent-line: rgba(217, 160, 102, 0.45);
+    --ok: #9bb88f;
+    --alert: #e08a74;
+    --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-serif: ui-serif, Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 28px 70px; background: #0b0908; color: var(--ink); font: 14px/1.45 var(--font-ui); }
+  .page-head { max-width: 1120px; margin: 0 auto 22px; }
+  .page-head h1 { font: 600 20px/1.2 var(--font-serif); color: var(--accent); margin: 0 0 4px; }
+  .page-head p { margin: 0; color: var(--ink-dim); }
+  .variant { max-width: 1120px; margin: 0 auto 30px; }
+  .variant-label { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
+  .variant-label b { font: 600 14px var(--font-ui); color: var(--accent); }
+  .variant-label span { color: var(--ink-dim); font-size: 12.5px; }
+  .frame { position: relative; width: 1120px; height: 700px; display: grid; grid-template-columns: 260px 1fr; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 12px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+  .traffic { position: absolute; top: 15px; left: 16px; display: flex; gap: 8px; z-index: 5; }
+  .traffic i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .traffic i:nth-child(1) { background: #c97962; }
+  .traffic i:nth-child(2) { background: #cdab63; }
+  .traffic i:nth-child(3) { background: #8ea87a; }
+  .sidebar { background: var(--sunk); border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-width: 0; }
+  .side-head { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 78px; flex: none; }
+  .brand-name { font: 600 16px var(--font-serif); color: var(--accent); white-space: nowrap; }
+  .mark { width: 14px; height: 17px; }
+  .search-wrap { padding: 0 14px 10px; flex: none; }
+  .search { height: 32px; border-radius: 7px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink-faint); font: 13px var(--font-ui); display: flex; align-items: center; padding: 0 10px; gap: 7px; }
+  .tabs { display: flex; gap: 2px; padding: 0 10px 6px; flex: none; }
+  .tab { flex: 1; text-align: center; padding: 5px 0; border-radius: 6px; font-size: 12px; color: var(--ink-dim); }
+  .tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .list { padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 2px; flex: 1; overflow: hidden; }
+  .row { padding: 7px 9px; border-radius: 7px; display: flex; flex-direction: column; gap: 2px; }
+  .row.active { background: var(--accent-soft); }
+  .row .t { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.active .t { color: var(--accent); }
+  .row .s { font-size: 11px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-foot { border-top: 1px solid var(--rule); padding: 0 14px; height: 38px; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-dim); flex: none; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+
+  .detail { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--bg); overflow: hidden; }
+
+  /* Note header with the mode control and quiet save word. */
+  .note-head { display: flex; align-items: flex-end; gap: 14px; padding: 28px 36px 14px; border-bottom: 1px solid var(--rule); flex: none; }
+  .note-head .titles { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .note-head h1 { margin: 0; font: 600 22px var(--font-serif); color: var(--ink); }
+  .note-head .path { font: 11px var(--font-mono); color: var(--ink-faint); }
+  .note-head .controls { display: flex; align-items: center; gap: 10px; padding-bottom: 2px; }
+  .saveword { font-size: 11.5px; color: var(--ink-faint); white-space: nowrap; }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--sunk); border: 1px solid var(--rule); border-radius: 10px; }
+  .seg span { min-height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 8px; color: var(--ink-dim); font-size: 12.5px; }
+  .seg span.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+
+  /* The editor: same 680 pt column, serif 17/1.7, raw markdown visible. */
+  .scroll { flex: 1; overflow: hidden; }
+  .column { max-width: 744px; margin: 0 auto; padding: 28px 32px 40px; }
+  .editor-prose { font: 17px/1.7 var(--font-serif); color: var(--ink); white-space: pre-wrap; margin: 0; }
+  .caret { display: inline-block; width: 1.5px; height: 1.15em; background: var(--accent); vertical-align: -0.18em; margin-left: 1px; }
+
+  /* Capture sheet (from M2), plus the New note fields. */
+  .scrim { position: absolute; inset: 0; background: rgba(8, 6, 5, 0.62); z-index: 6; }
+  .capsheet { position: absolute; z-index: 7; left: 50%; top: 74px; transform: translateX(-50%); width: 590px; background: var(--raised); border: 1px solid var(--rule-strong); border-radius: 16px; box-shadow: 0 30px 80px rgba(0,0,0,0.65); overflow: visible; }
+  .cap-head { display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 16px; border-bottom: 1px solid var(--rule); }
+  .cap-head h2 { margin: 0; font: 600 17px var(--font-serif); }
+  .spacer { flex: 1; }
+  .faint { color: var(--ink-faint); }
+  .cap-body { display: grid; gap: 10px; padding: 12px 16px 16px; }
+  .cap-title { background: var(--sunk); border: 1px solid var(--rule-strong); border-radius: 10px; padding: 10px 13px; font: 600 17px var(--font-serif); color: var(--ink); }
+  .textarea { background: var(--sunk); border: 1px solid var(--rule-strong); border-radius: 12px; padding: 12px 14px; min-height: 118px; font: 17px/1.5 var(--font-serif); color: var(--ink); white-space: pre-wrap; }
+  .textarea .placeholder { color: var(--ink-faint); }
+  .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-dim); position: relative; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); border-radius: 8px; background: var(--sunk); padding: 5px 9px; min-height: 32px; color: var(--ink-dim); font-size: 12.5px; }
+  .capture-log { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-dim); }
+  .switch { width: 30px; height: 18px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--rule-strong); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink-faint); }
+  .switch.on { background: var(--accent-soft); border-color: var(--accent-line); }
+  .switch.on::after { left: 14px; background: var(--accent); }
+  .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+  .hint { flex: 1; font-size: 12px; color: var(--ink-faint); }
+  .btn-accent { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: var(--accent-ink); font-size: 12.5px; font-weight: 600; padding: 7px 11px; border-radius: 8px; }
+  .btn-plain { border: 1px solid var(--rule-strong); background: var(--sunk); color: var(--ink-dim); font-size: 12.5px; padding: 6px 10px; border-radius: 8px; }
+  .fmenu { position: absolute; top: 38px; left: 0; z-index: 8; width: 300px; background: var(--raised); border: 1px solid var(--rule-strong); border-radius: 12px; padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,0.55); display: grid; gap: 1px; }
+  .fmenu .frow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; font-size: 12.5px; color: var(--ink-dim); }
+  .fmenu .frow.on { background: var(--accent-soft); color: var(--accent); }
+  .fmenu .fhint { font-size: 11.5px; color: var(--ink-faint); padding: 6px 8px 4px; border-top: 1px solid var(--rule); margin-top: 4px; }
+
+  /* Today screen with the Body card editable. */
+  .daily { padding: 26px 34px 40px; max-width: 960px; width: 100%; margin: 0 auto; overflow: hidden; }
+  .daily-head { display: flex; align-items: center; gap: 10px; }
+  .daily-head h1 { margin: 0; flex: 1; font: 600 22px var(--font-serif); }
+  .iconbtn { width: 30px; height: 30px; border: 1px solid var(--rule); border-radius: 8px; display: grid; place-items: center; color: var(--ink-dim); background: var(--sunk); flex: none; }
+  .iconbtn.dim { opacity: 0.45; }
+  .daily-path { margin: 5px 0 16px; font: 11px var(--font-mono); color: var(--ink-faint); }
+  .dgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  .dcol { display: grid; gap: 16px; }
+  .card { background: var(--raised); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; }
+  .card-head { display: flex; align-items: center; margin: 0 0 10px; }
+  .card h2 { margin: 0; font: 600 12px var(--font-ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-faint); }
+  .card-head h2 { flex: 1; }
+  .timeline { display: grid; gap: 6px; margin-bottom: 12px; }
+  .entry { display: flex; gap: 10px; font-size: 13.5px; }
+  .entry time { color: var(--accent); font-variant-numeric: tabular-nums; min-width: 44px; }
+  .body-editor { font: 15.5px/1.65 var(--font-serif); color: var(--ink); white-space: pre-wrap; }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 2px; margin-bottom: 10px; }
+  .cal .dn { text-align: center; font-size: 11px; color: var(--ink-faint); padding: 4px 0; }
+  .cal button, .cal .day { aspect-ratio: 1/1; min-height: 32px; border: 0; background: none; border-radius: 8px; position: relative; font: 13px var(--font-ui); color: var(--ink-dim); display: grid; place-items: center; }
+  .cal .has { color: var(--ink); }
+  .cal .has::after { content: ""; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+  .cal .today { background: var(--accent-soft); color: var(--accent); }
+  .cal .current { outline: 1px solid var(--accent-line); }
+  .cal-card p { margin: 0; font-size: 12px; color: var(--ink-faint); }
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>Inky Letters desktop — M3 editor mockup pass</h1>
+  <p>Synthetic notes only. Same C · Compact shell from D111. The first M3 slice is writing: the note editor, new note (⌘N), the Reading/Editing toggle (e) and atomic saves. Pick the header control, surface, save word, New note flow and Today Body below.</p>
+</div>
+
+<!-- 1. Editing a note -->
+<section class="variant">
+  <div class="variant-label"><b>1 · Editing a note</b><span>the detail column becomes the writing surface: same 680 pt serif column, markdown visible, Reading | Editing pill and a quiet save word in the header</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">On small tools</span><span class="s">Notes · just now</span></div>
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Rainy Tuesday</span><span class="s">Journal/2025 · 5d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <h1>On small tools</h1>
+          <span class="path">Notes/On small tools.md</span>
+        </div>
+        <div class="controls">
+          <span class="saveword">Saved</span>
+          <div class="seg"><span>Reading</span><span class="on">Editing</span></div>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="editor-prose">A small tool does one thing, and then gets out of the way. I keep coming back to that with [[Reading list]], and the best ones feel like a good pen: nothing to notice, everything to write with.
+
+Three things I want the desktop app to get right:
+
+- [ ] the window opens on a note, not a dashboard
+- [ ] capture is one keystroke away
+- [x] the sidebar stays quiet
+
+#tools #writing<span class="caret"></span></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- 2. New note in the capture sheet -->
+<section class="variant">
+  <div class="variant-label"><b>2 · New note — the capture sheet with a New note pill</b><span>⌘N opens the same centered sheet with the New note pill first (web parity); title (optional, first line used if empty), folder chip (starts at Inbox), also-log toggle</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">On small tools</span><span class="s">Notes · yesterday</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <h1>On small tools</h1>
+          <span class="path">Notes/On small tools.md</span>
+        </div>
+        <div class="controls">
+          <span class="saveword">Saved</span>
+          <div class="seg"><span class="on">Reading</span><span>Editing</span></div>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="editor-prose">A small tool does one thing, and then gets out of the way. I keep coming back to that with Reading list.
+
+Three things I want the desktop app to get right:
+
+- the window opens on a note, not a dashboard
+- capture is one keystroke away
+- the sidebar stays quiet</div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <section class="capsheet">
+        <header class="cap-head">
+          <h2>Capture</h2>
+          <div class="seg"><span class="on">＋ New note</span><span>▢ Fleeting</span><span>◷ Today</span></div>
+          <span class="spacer"></span>
+          <span class="faint">×</span>
+        </header>
+        <div class="cap-body">
+          <div class="cap-title">On small tools</div>
+          <div class="textarea">A small tool does one thing, and then gets out of the way. The best ones feel like a good pen: nothing to notice, everything to write with.</div>
+          <div class="meta">
+            <span class="chip">▱ Inbox ▾</span>
+          </div>
+          <div class="capture-log"><span class="switch"></span><span>Also log it in today's journal under the date</span></div>
+          <div class="actions">
+            <span class="hint">⌘↩ sends. The day comes from your home time zone.</span>
+            <span class="btn-plain">Discard</span>
+            <span class="btn-accent">Save</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</section>
+
+<!-- 3. New note folder picker open -->
+<section class="variant">
+  <div class="variant-label"><b>3 · New note — folder picker open</b><span>the folder chip lists `(top level)` and Inbox plus every existing folder (D96: the root is always offered); new folders come from a path in the title, like the web</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">On small tools</span><span class="s">Notes · yesterday</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <h1>On small tools</h1>
+          <span class="path">Notes/On small tools.md</span>
+        </div>
+        <div class="controls">
+          <span class="saveword">Saved</span>
+          <div class="seg"><span class="on">Reading</span><span>Editing</span></div>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="editor-prose">A small tool does one thing, and then gets out of the way. I keep coming back to that with Reading list.</div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <section class="capsheet">
+        <header class="cap-head">
+          <h2>Capture</h2>
+          <div class="seg"><span class="on">＋ New note</span><span>▢ Fleeting</span><span>◷ Today</span></div>
+          <span class="spacer"></span>
+          <span class="faint">×</span>
+        </header>
+        <div class="cap-body">
+          <div class="cap-title">Ideas/Desk notes</div>
+          <div class="textarea"><span class="placeholder">Type a thought. It becomes a new note.</span></div>
+          <div class="meta">
+            <span class="chip" style="border-color: var(--accent-line); color: var(--accent)">▱ Inbox ▾</span>
+            <div class="fmenu">
+              <div class="frow">▱ (top level)</div>
+              <div class="frow on">✓ Inbox</div>
+              <div class="frow">▱ Journal</div>
+              <div class="frow">▱ Journal/2026</div>
+              <div class="frow">▱ Literature</div>
+              <div class="frow">▱ Notes</div>
+              <div class="fhint">New folders: type a path in the title, such as Ideas/Drafts/Name.</div>
+            </div>
+          </div>
+          <div class="capture-log"><span class="switch"></span><span>Also log it in today's journal under the date</span></div>
+          <div class="actions">
+            <span class="hint">⌘↩ sends. The day comes from your home time zone.</span>
+            <span class="btn-plain">Discard</span>
+            <span class="btn-accent">Save</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</section>
+
+<!-- 4. Today screen with the editable Body card -->
+<section class="variant">
+  <div class="variant-label"><b>4 · Today screen — the Body card writes the daily note</b><span>web parity: the Body card becomes the writing surface in place, with the quiet save word in the card head; the Captured today card and calendar stay</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">On small tools</span><span class="s">Notes · yesterday</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Rainy Tuesday</span><span class="s">Journal/2025 · 5d ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <div class="daily">
+        <div class="daily-head">
+          <span class="iconbtn">‹</span>
+          <h1>Saturday, 26 December</h1>
+          <span class="iconbtn dim">›</span>
+        </div>
+        <div class="daily-path">Journal/2026/2026-12-26.md</div>
+        <div class="dgrid">
+          <div class="dcol">
+            <section class="card">
+              <div class="card-head"><h2>Captured today</h2></div>
+              <div class="timeline">
+                <div class="entry"><time>09:14</time><span>Slow morning. The light on the desk is doing most of the thinking.</span></div>
+                <div class="entry"><time>11:02</time><span>Idea for the desktop shell: keep the sidebar quiet and let the page breathe.</span></div>
+                <div class="entry"><time>14:40</time><span>Walk after lunch, then back to the capture sheet.</span></div>
+              </div>
+              <span class="btn-accent">＋ Add to today</span>
+            </section>
+            <section class="card">
+              <div class="card-head"><h2>Body</h2><span class="saveword">Saved</span></div>
+              <div class="body-editor">Slow morning. The starter doubled, so bread tonight. Thinking about what the desktop app should feel like when it first opens: a window, a note, and nothing else in the way.
+
+Small note for later: keep the capture sheet one keystroke away.<span class="caret"></span></div>
+            </section>
+          </div>
+          <aside class="card cal-card">
+            <div class="card-head"><h2>December 2026</h2></div>
+            <div class="cal">
+              <span class="dn">M</span><span class="dn">T</span><span class="dn">W</span><span class="dn">T</span><span class="dn">F</span><span class="dn">S</span><span class="dn">S</span>
+              <span class="day"></span><span class="day">1</span><span class="day">2</span><span class="day">3</span><span class="day">4</span><span class="day">5</span><span class="day">6</span>
+              <span class="day">7</span><span class="day">8</span><span class="day">9</span><span class="day">10</span><span class="day">11</span><span class="day">12</span><span class="day">13</span>
+              <span class="day">14</span><span class="day">15</span><span class="day">16</span><span class="day">17</span><span class="day">18</span><span class="day">19</span><span class="day">20</span>
+              <span class="day">21</span><span class="day">22</span><span class="day">23</span><span class="day has">24</span><span class="day has">25</span><span class="day has today current">26</span>
+              <span class="day">27</span><span class="day">28</span><span class="day">29</span><span class="day">30</span><span class="day">31</span><span class="day"></span><span class="day"></span>
+            </div>
+            <p>A dot means a note exists. Today's file is created on the first write. The day starts at midnight in your home time zone.</p>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+</body>
+</html>

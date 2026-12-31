@@ -962,6 +962,12 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   optional also-log, New note later; the first write path into the mirror folder with atomic temp-file +
   rename (fsync file and folder), `_ink/settings.md`-driven `vault.ComputeToday` rule, kept capture
   drafts, `+`/`n`/`d`/`⌘↩` keys; pure rules in `InkyLettersCore` with Swift Testing checks.
+- **Designed 2026-12-30 (M3 first slice: the note editor, D125, not built)**: `mockups/desktop-m3.html`
+  records the picked frames — the `Reading | Editing` pill at the right of the note header beside the
+  quiet save word (`Saving…` / `Saved`), the 680 pt serif column with markdown visible, `⌘N` New note in
+  the capture sheet with the New note pill first (title, folder chip starting at Inbox, also-log), `+` on
+  folder rows, and Today's Body card editing the daily note in place; disk changes mid-edit pause saving
+  and show a banner.
 - **Desktop design (D109)**: `docs/DESKTOP.md` is the design brief — Mac split-view shell, web tokens and
   type, Recents/Folders/Tags sidebar, SwiftUI editor first, parity map and milestones (M1 shell parity
   next, then editing, navigation, sync ownership).
