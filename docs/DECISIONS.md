@@ -2670,4 +2670,42 @@ editor. Designed; not built yet.
 - **Footer and chips (web parity, drawn in the mockup, not a round 54 question):** the hairline bar
   under the note keeps the web's button, a link icon and the backlink count (`1 backlink`), and opens the
   panel; backlink chips sit on the strip below.
-- **Status:** `mockups/desktop-links.html` records the frames; not built yet.
+- **Status:** `mockups/desktop-links.html` records the frames; landed 2026-12-30 (D130).
+
+## D130 — Building the links slice: clickable wikilinks, the Links footer and panel, the [[ picker
+
+Settled while building the links slice designed in D129.
+
+- **Link rules in Core:** `VaultLinks` parses links and aliases and resolves targets the way
+  `internal/vault` does (`parse.go`, `resolve.go`); `NoteSummary` now carries `aliases` and `links` from
+  `VaultReader.listNotes`, and the shared conformance fixture's `parse` and `resolve` cases run in the
+  Swift tests. `ReadingMarkup` turns wikilinks and note embeds into `inknote://` links for the Reading
+  view (attachment embeds stay literal) and back.
+- **Reading:** the Reading pane is a selectable non-editable `NSTextView`; resolved links are accent with
+  a soft underline, dangling ones dim with a dashed underline, clicks open the note or create a dangling
+  one by D89 (empty note in the source folder or the exact path, opened in Editing), external links open
+  in the browser, and internal markdown links use the same resolver.
+- **Footer and panel:** a hairline footer under the note (Reading and Editing) carries the web's
+  backlink-count button and the chips strip; it opens a 360 pt slide-over `Links` panel (`Linked from` /
+  `Links out`, kind plus resolved path, dangling rows say `not written yet · click to create`). Links
+  refresh on selection, saves, clean disk adopts and notes reloads; the panel closes on Today.
+- **`[[` picker:** typing `[[` outside frontmatter, fenced code and inline code opens a 330 pt overlay
+  under the trigger (an AppKit subview of the text view): title/path matches (exact title, prefix,
+  contains, path contains), recent notes for an empty query, a Create note row pinned at the tail only
+  when nothing resolves (creates the empty note without navigating), arrows move, Enter/Tab insert,
+  Escape closes leaving the text literal, `|` closes it; insertion keeps an existing `]]` and writes the
+  basename or the vault path when the name is shared. `![[` and body FTS stay later.
+- **Verified:** `test.sh` passes 89 tests in 17 suites; `build.sh` builds the bundle.
+
+## D131 — Closing the last window keeps the app reopenable
+
+Settled 2026-12-30 from her report: closing the window with the red button left the app running in the
+Dock with no way back in (the custom `.commands` group had replaced SwiftUI's New Window item, so the
+Dock reopen had nothing to open).
+
+- **Reopen:** an `AppDelegate` implements `applicationShouldHandleReopen` — it shows an existing window
+  when there is one, otherwise runs SwiftUI's `openWindow(id: "main")` action captured by a small view
+  hook.
+- **Menus:** File now carries **New note** (`⌘N`) and **New Window** (`⌘⇧N`).
+- **Verified:** closing to zero windows and reopening via `open` brought a window back on the same
+  process; `test.sh` still passes 89 tests.
