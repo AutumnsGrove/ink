@@ -2696,3 +2696,16 @@ Settled while building the links slice designed in D129.
   Escape closes leaving the text literal, `|` closes it; insertion keeps an existing `]]` and writes the
   basename or the vault path when the name is shared. `![[` and body FTS stay later.
 - **Verified:** `test.sh` passes 89 tests in 17 suites; `build.sh` builds the bundle.
+
+## D131 — Closing the last window keeps the app reopenable
+
+Settled 2026-12-30 from her report: closing the window with the red button left the app running in the
+Dock with no way back in (the custom `.commands` group had replaced SwiftUI's New Window item, so the
+Dock reopen had nothing to open).
+
+- **Reopen:** an `AppDelegate` implements `applicationShouldHandleReopen` — it shows an existing window
+  when there is one, otherwise runs SwiftUI's `openWindow(id: "main")` action captured by a small view
+  hook.
+- **Menus:** File now carries **New note** (`⌘N`) and **New Window** (`⌘⇧N`).
+- **Verified:** closing to zero windows and reopening via `open` brought a window back on the same
+  process; `test.sh` still passes 89 tests.
