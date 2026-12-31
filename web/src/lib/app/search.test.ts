@@ -201,6 +201,66 @@ describe('DeviceSearchIndex', () => {
   });
 });
 
+describe('DeviceSearchIndex queued notes', () => {
+  const note = (path: string, body: string) => ({
+    path,
+    title: path.replace(/\.md$/, ''),
+    tags: [],
+    updatedAt: 1,
+    body,
+  });
+  // Each look at the clock moves it on 5 ms, so an 8 ms slice indexes two notes.
+  function harness() {
+    const scheduled: (() => void)[] = [];
+    let time = 0;
+    const index = new DeviceSearchIndex(
+      (work) => void scheduled.push(work),
+      () => (time += 5),
+    );
+    return { index, scheduled };
+  }
+
+  it('happy: indexes queued notes in slices, one scheduled at a time', () => {
+    const { index, scheduled } = harness();
+    for (const i of [1, 2, 3, 4, 5]) index.queue(note(`n${i}.md`, 'kelp'));
+    expect(scheduled).toHaveLength(1);
+    let slices = 0;
+    while (scheduled.length > 0) {
+      scheduled.shift()!();
+      slices++;
+    }
+    expect(slices).toBe(3);
+    expect(index.size()).toBe(5);
+  });
+
+  it('happy: finishes the queue before answering a search', () => {
+    const { index } = harness();
+    for (const i of [1, 2, 3, 4, 5]) index.queue(note(`n${i}.md`, 'kelp'));
+    expect(index.search('kelp')).toHaveLength(5);
+  });
+
+  it('bad: a delete or a newer set beats the queued copy', () => {
+    const { index, scheduled } = harness();
+    index.queue(note('gone.md', 'kelp'));
+    index.queue(note('new.md', 'kelp'));
+    index.delete('gone.md');
+    index.set(note('new.md', 'coral'));
+    while (scheduled.length > 0) scheduled.shift()!();
+    expect(index.search('kelp')).toEqual([]);
+    expect(index.search('coral').map((h) => h.path)).toEqual(['new.md']);
+  });
+
+  it('sad: clear drops what was still queued, and no scheduler still answers', () => {
+    const { index } = harness();
+    index.queue(note('a.md', 'kelp'));
+    index.clear();
+    expect(index.size()).toBe(0);
+    const plain = new DeviceSearchIndex();
+    plain.queue(note('b.md', 'kelp'));
+    expect(plain.search('kelp').map((h) => h.path)).toEqual(['b.md']);
+  });
+});
+
 describe('filterRelated', () => {
   it('drops notes the word results already show, dedupes, and keeps the server order up to the limit', () => {
     const hits = [{ path: 'Notes/a.md' }];

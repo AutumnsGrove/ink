@@ -65,6 +65,22 @@ export function noteTags(content: string): string[] {
   return parseNote(content).tags;
 }
 
+/**
+ * `noteTags` remembered per note, so redrawing the list re-reads only the bodies that changed. It compares
+ * the body itself: a stale tag would cost more than the comparison.
+ */
+export class TagCache {
+  private seen = new Map<string, { content: string; tags: string[] }>();
+
+  tags(path: string, content: string): string[] {
+    const hit = this.seen.get(path);
+    if (hit && hit.content === content) return hit.tags;
+    const tags = noteTags(content);
+    this.seen.set(path, { content, tags });
+    return tags;
+  }
+}
+
 /** Adds a tag to the frontmatter `tags` list, creating the block when needed; no-op when present. */
 export function addTag(content: string, tag: string): string {
   const want = normalizeTag(tag);
