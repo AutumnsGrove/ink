@@ -140,7 +140,9 @@ func summarySnippet(body string) string {
 			continue
 		}
 		if trimmed == "<!-- /app -->" {
-			return clampSnippet(strings.Join(strings.Fields(strings.Join(want, " ")), " "))
+			// A file on disk can hold bytes that are not UTF-8: they read as U+FFFD, never raw.
+			one := strings.Join(strings.Fields(strings.Join(want, " ")), " ")
+			return clampSnippet(strings.ToValidUTF8(one, "\uFFFD"))
 		}
 		if app, _, ok := startMarker(trimmed); ok && app != "" {
 			// A new section started before the summary was closed: malformed, no snippet.
