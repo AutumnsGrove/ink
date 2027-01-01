@@ -78,6 +78,19 @@ export interface LinkIndexNote {
   links: { dst_raw: string; kind: string }[];
 }
 
+/** One row of GET /api/literature (D135): a Literature/ note's frontmatter fields and the first lines of
+ *  its summary section, so the shelf needs no note bodies. */
+export interface LiteratureItem {
+  path: string;
+  title: string;
+  kind: string;
+  source_app: string;
+  saved_at: string;
+  progress?: number;
+  snippet?: string;
+  tags: string[];
+}
+
 export interface UpdateAvailable {
   current?: string;
   latest?: string;
@@ -147,6 +160,7 @@ export interface InkApi {
   askAvailable(): Promise<{ available: boolean }>;
   ask(question: string): Promise<AskResult>;
   linkIndex(): Promise<{ notes: LinkIndexNote[] }>;
+  literature(): Promise<{ items: LiteratureItem[] }>;
   versions(path: string): Promise<{ versions: VersionRow[] }>;
   contentsBatch(hashes: string[]): Promise<BatchContentsResponse>;
   getBlob(hash: string): Promise<Blob>;
@@ -284,6 +298,7 @@ export function createApi(fetchFn: FetchFn = fetch, onBuild?: (build: string) =>
     askAvailable: () => call<{ available: boolean }>('GET', '/api/ask'),
     ask: (question: string) => call<AskResult>('POST', '/api/ask', { question }),
     linkIndex: () => call<{ notes: LinkIndexNote[] }>('GET', '/api/index/links'),
+    literature: () => call<{ items: LiteratureItem[] }>('GET', '/api/literature'),
     versions: (path: string) =>
       call<{ versions: VersionRow[] }>('GET', `/api/versions/${noteHref(path)}`),
     contentsBatch,

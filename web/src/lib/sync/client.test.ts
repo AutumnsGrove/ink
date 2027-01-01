@@ -32,6 +32,7 @@ class MemReplica implements Replica {
   blobs = new Map<string, Blob>();
   attachments = new Map<string, AttachmentRecord>();
   links = new Map<string, import('./types').LinkIndexRecord>();
+  literature = new Map<string, import('./types').LiteratureRecord>();
   meta: Meta | undefined;
   /** Test hook: throw when this many writes have happened inside one transaction (a crash mid-write). */
   crashAfterWrite: number | undefined;
@@ -85,6 +86,13 @@ class MemReplica implements Replica {
         this.links.delete(p);
       },
       allLinkIndex: async () => [...this.links.values()].map((r) => structuredClone(r)),
+      putLiterature: async (rec) => {
+        this.literature.set(rec.path, structuredClone(rec));
+      },
+      clearLiterature: async () => {
+        this.literature.clear();
+      },
+      allLiterature: async () => [...this.literature.values()].map((r) => structuredClone(r)),
     };
   }
 

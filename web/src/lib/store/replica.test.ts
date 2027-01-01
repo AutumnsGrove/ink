@@ -422,3 +422,63 @@ describe('replica version 4 (S5, D89)', () => {
     replica.close();
   });
 });
+
+describe('replica version 5 (D135)', () => {
+  it('upgrades a version-4 database keeping its notes and links store, and gains literature', async () => {
+    const factory = new IDBFactory();
+    const name = 'ink-v4-' + Math.random().toString(36).slice(2);
+    await new Promise<void>((resolve, reject) => {
+      const req = factory.open(name, 4);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        db.createObjectStore('notes', { keyPath: 'path' });
+        db.createObjectStore('outbox', { keyPath: 'seq' });
+        db.createObjectStore('meta', { keyPath: 'key' });
+        db.createObjectStore('blobs');
+        db.createObjectStore('attachments', { keyPath: 'path' });
+        db.createObjectStore('links', { keyPath: 'path' });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(['notes', 'links'], 'readwrite');
+        tx.objectStore('notes').put({
+          path: 'kept.md',
+          hash: 'h1',
+          content: 'kept',
+          updatedAt: 5,
+          deleted: false,
+          hasBody: true,
+        });
+        tx.objectStore('links').put({ path: 'kept.md', aliases: [], links: [] });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+
+    const replica = await IdbReplica.open(name, factory);
+    expect((await replica.read((tx) => tx.getNote('kept.md')))?.content).toBe('kept');
+    expect((await replica.read((tx) => tx.allLinkIndex())).map((r) => r.path)).toEqual(['kept.md']);
+    await replica.transaction(async (tx) => {
+      await tx.putLiterature({
+        path: 'Literature/Harbor/the-quiet-web.md',
+        title: 'The quiet web',
+        kind: 'article',
+        source_app: 'harbor',
+        saved_at: '2025-03-12T10:00:00Z',
+        snippet: 'Small, slow sites.',
+        tags: ['web'],
+      });
+    });
+    const rows = await replica.read((tx) => tx.allLiterature());
+    expect(rows.map((r) => r.path)).toEqual(['Literature/Harbor/the-quiet-web.md']);
+    await replica.transaction(async (tx) => {
+      await tx.clearLiterature();
+    });
+    expect(await replica.read((tx) => tx.allLiterature())).toEqual([]);
+    replica.close();
+  });
+});

@@ -10,6 +10,7 @@
 import type {
   AttachmentRecord,
   LinkIndexRecord,
+  LiteratureRecord,
   Meta,
   NoteRecord,
   OutboxEntry,
@@ -18,9 +19,9 @@ import type {
 } from '../sync/types';
 
 export const DB_NAME = 'ink';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
-const STORES = ['notes', 'outbox', 'meta', 'blobs', 'attachments', 'links'] as const;
+const STORES = ['notes', 'outbox', 'meta', 'blobs', 'attachments', 'links', 'literature'] as const;
 
 /**
  * Attachment bytes are stored in IndexedDB as an ArrayBuffer with their media type, not as a Blob:
@@ -75,6 +76,11 @@ export class IdbReplica implements Replica {
         // Version 4 (S5, D89): the device link index by source path, synced from GET /api/index/links.
         if (!db.objectStoreNames.contains('links')) {
           db.createObjectStore('links', { keyPath: 'path' });
+        }
+        // Version 5 (D135): the Literature shelf's rows by path, cached from GET /api/literature so the
+        // screen works offline without note bodies.
+        if (!db.objectStoreNames.contains('literature')) {
+          db.createObjectStore('literature', { keyPath: 'path' });
         }
       };
       req.onsuccess = () => resolve(new IdbReplica(req.result));
@@ -192,6 +198,14 @@ export class IdbReplica implements Replica {
         await request(store('links').delete(path));
       },
       allLinkIndex: async () => (await request(store('links').getAll())) as LinkIndexRecord[],
+      putLiterature: async (rec) => {
+        await request(store('literature').put(rec));
+      },
+      clearLiterature: async () => {
+        await request(store('literature').clear());
+      },
+      allLiterature: async () =>
+        (await request(store('literature').getAll())) as LiteratureRecord[],
     };
     let result: T;
     try {
