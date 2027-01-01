@@ -7,6 +7,7 @@ package literature
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/AutumnsGrove/ink/internal/vault"
 )
@@ -90,11 +91,18 @@ func splitFrontmatter(content string) (map[string]string, string) {
 	return fm, strings.Join(lines[end+1:], "\n")
 }
 
+// unquote reads a YAML scalar the way the apps write it. A double-quoted value carries the escapes
+// ingest's quoteYAML writes (\" \\ \n \r \t \uXXXX) and is decoded; a single-quoted one doubles its own
+// quote. Anything that does not decode is left as the inside of the quotes rather than guessed at.
 func unquote(raw string) string {
-	if len(raw) >= 2 {
-		if (raw[0] == '"' && raw[len(raw)-1] == '"') || (raw[0] == '\'' && raw[len(raw)-1] == '\'') {
-			return raw[1 : len(raw)-1]
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		if s, err := strconv.Unquote(raw); err == nil {
+			return s
 		}
+		return raw[1 : len(raw)-1]
+	}
+	if len(raw) >= 2 && raw[0] == '\'' && raw[len(raw)-1] == '\'' {
+		return strings.ReplaceAll(raw[1:len(raw)-1], "''", "'")
 	}
 	return raw
 }
@@ -161,11 +169,21 @@ func startMarker(line string) (app, section string, ok bool) {
 	return app, section, true
 }
 
+// clampSnippet cuts to SnippetMax bytes without ever splitting a rune: a long URL or CJK text has no
+// space to fall back to, so a partial rune at the cut is dropped first, then a word boundary is used
+// when there is one.
 func clampSnippet(s string) string {
 	if len(s) <= SnippetMax {
 		return s
 	}
 	cut := s[:SnippetMax]
+	for len(cut) > 0 {
+		r, size := utf8.DecodeLastRuneInString(cut)
+		if r != utf8.RuneError || size > 1 {
+			break
+		}
+		cut = cut[:len(cut)-1]
+	}
 	if i := strings.LastIndexByte(cut, ' '); i > 0 {
 		cut = cut[:i]
 	}
