@@ -983,3 +983,18 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   next, then editing, navigation, sync ownership).
 - **Gate**: agent language and menu-bar item are hers (settled D104: Go + AppKit menu bar). Do not start
   before v1 ships; the mirror is the temporary exception for CameraSync's transcripts.
+
+### Literature screen (D29)
+
+- **Lands**: the Literature screen in the web app, replacing the rail's placeholder: one list over
+  `Literature/` (Harbor and Glimmer's notes), newest saved first, kind chips with their counts (the notes'
+  own `kind` labels, most numerous first), rows carrying title, kind, source app and saved date, the
+  summary's first lines and its tags, and a quiet `glimmer_progress` bar on Glimmer's items; a row opens the
+  note in the note reader. Derived from the replica (frontmatter and marked sections), so it works offline;
+  no server change, no new route.
+- **Done when**: the screen lists the vault's `Literature/` notes with the real counts, a chip narrows and
+  clears the list, a row opens its note, an empty shelf says so, and desktop and phone Playwright, axe and
+  the walker cover it.
+- **Settled at scheduling (2027-01-01, qa round 55, D135)**: `Literature/` only (no `Saved/`), one list with
+  kind chips, snippet + tags per row, the progress bar when `glimmer_progress` is present.
+- **Designed 2027-01-01 (D135, not built)**: `mockups/literature.html` records the picked frames.
