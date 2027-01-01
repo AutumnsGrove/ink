@@ -2772,3 +2772,21 @@ on each list refresh and built the whole search index before showing the list.
 - **Stopped here:** what remains is app startup, reading every body out of IndexedDB and one tag pass.
   Splitting bodies from note metadata would change the replica's schema for tens of milliseconds.
 - **Not covered:** timings are against a local server, not the Le Potato over the tailnet.
+
+## D135 — The Literature screen: one list with kind chips over `Literature/`
+
+Settled 2027-01-01 (qa round 55), the mockup in `mockups/literature.html`. The rail's Literature button has
+been a placeholder since the shell landed, while 1,271 notes now sit under `Literature/` (Harbor: 762
+articles, 431 videos, 30 papers, 22 books, 14 movies, 6 podcasts; Glimmer: 3 pastes, 2 URLs, 1 epub).
+
+- **Scope:** `Literature/` only: what you read, listened to or watched. Harbor's other saves (`Saved/`, 235
+  notes) stay in the folder tree, not on the shelf.
+- **Shape:** one list, newest saved first (`harbor_saved_at`, else `created`), with a row of kind chips
+  carrying their counts. The chips are the notes' own `kind` labels, most numerous first — Glimmer's kinds
+  are its own (epub, paste, url) and get their own chips rather than being folded into Harbor's words.
+- **A row:** title, kind, source app and saved date, the first lines of the item's `summary` section when it
+  has one, and its tags. A quiet progress bar on Glimmer's items when `glimmer_progress` is in the
+  frontmatter (Glimmer does not send it yet; the bar draws only when it is there).
+- **Opening an item:** the existing note reader — the note is the truth; no detail screen and no new server
+  route. The shelf is derived from the replica (frontmatter and the marked sections), so it works offline.
+- **Not in this slice:** the D29 Listen player, and the "Reading" setting for where new highlights go.

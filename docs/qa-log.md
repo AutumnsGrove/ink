@@ -1107,3 +1107,17 @@ note editor merged. Asked via qna with the mockup open:
   `not written yet · click to create`.
 
 → D129. Designed, not built yet.
+
+## Round 55 — 2027-01-01 — the Literature screen mockup
+
+`mockups/literature.html` (synthetic notes; the screen the rail's Literature button still opens as a
+placeholder) after the Harbor library landed in the vault — 1,271 notes under `Literature/` and 235 under
+`Saved/`. Asked via qna with the mockup open:
+
+- **Scope:** "Literature only" — the shelf is `Literature/`; `Saved/` stays in the folder tree.
+- **Shape:** "One list + kind chips", newest saved first.
+- **Row detail:** "Snippet + tags" — title, kind, source app and saved date, the summary's first lines, its tags.
+- **Progress:** "Show the bar" on Glimmer's items, when the note carries `glimmer_progress` (Glimmer does not
+  send it yet).
+
+→ D135. Designed, not built yet.
