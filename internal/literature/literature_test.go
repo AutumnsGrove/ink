@@ -92,6 +92,17 @@ func TestParseSummarySnippetEdgeCases(t *testing.T) {
 		t.Errorf("snippet = %q, want the summary collapsed to one line", got)
 	}
 
+	// Bytes that are not valid UTF-8 read as U+FFFD, never as an invalid snippet (FuzzParse found this:
+	// a short summary holding a raw 0xff byte came straight through).
+	bad := "---\ntitle: \"x\"\n---\n<!-- app:harbor section=summary -->\n\xff bad bytes \xfe\n<!-- /app -->\n"
+	gotBad := Parse("Literature/Harbor/bad.md", bad).Snippet
+	if !utf8.ValidString(gotBad) {
+		t.Errorf("snippet with raw bytes is not valid UTF-8: %q", gotBad)
+	}
+	if gotBad != "\uFFFD bad bytes \uFFFD" {
+		t.Errorf("snippet with raw bytes = %q, want the invalid bytes as U+FFFD", gotBad)
+	}
+
 	// A snippet over the cap with no space to cut at (a long URL, CJK text) is cut at a rune boundary.
 	wide := "---\ntitle: \"x\"\n---\n<!-- app:harbor section=summary -->\n" + strings.Repeat("字", 200) + "\n<!-- /app -->\n"
 	gotWide := Parse("Literature/Harbor/wide.md", wide).Snippet
@@ -204,6 +215,7 @@ func FuzzParse(f *testing.F) {
 	f.Add("Literature/Harbor/x.md", "---\ntitle: \"x\"\nkind: \"article\"\n---\n<!-- app:harbor section=summary -->\nWords.\n<!-- /app -->\n")
 	f.Add("Literature/Glimmer/y.md", "---\nglimmer_progress: \"42\"\n---\n")
 	f.Add("Literature/Harbor/z.md", "---\n")
+	f.Add("Literature/Harbor/raw.md", "---\ntitle: \"x\"\n---\n<!-- app:harbor section=summary -->\n\xff\n<!-- /app -->\n")
 	f.Fuzz(func(t *testing.T, path, content string) {
 		item := Parse(path, content)
 		if len(item.Snippet) > SnippetMax {
@@ -212,11 +224,12 @@ func FuzzParse(f *testing.F) {
 		if item.Progress < 0 || item.Progress > 100 {
 			t.Errorf("progress %d out of range", item.Progress)
 		}
-		// The snippet is a single line with no run of spaces, and never the marker itself.
+		// The snippet is valid UTF-8 and one line: a `<!--` in the summary's own words is just text the
+		// renderer escapes, not a marker (the marker must be a whole line of its own).
 		if !utf8.ValidString(item.Snippet) {
 			t.Errorf("snippet is not valid UTF-8: %q", item.Snippet)
 		}
-		if strings.ContainsAny(item.Snippet, "\n\r\t") || strings.Contains(item.Snippet, "<!--") {
+		if strings.ContainsAny(item.Snippet, "\n\r\t") {
 			t.Errorf("snippet not clean: %q", item.Snippet)
 		}
 	})
