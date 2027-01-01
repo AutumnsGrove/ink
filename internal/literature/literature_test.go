@@ -3,6 +3,7 @@ package literature
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestParseReadsTheShelfFieldsFromFrontmatterAndSummary(t *testing.T) {
@@ -91,6 +92,16 @@ func TestParseSummarySnippetEdgeCases(t *testing.T) {
 		t.Errorf("snippet = %q, want the summary collapsed to one line", got)
 	}
 
+	// A snippet over the cap with no space to cut at (a long URL, CJK text) is cut at a rune boundary.
+	wide := "---\ntitle: \"x\"\n---\n<!-- app:harbor section=summary -->\n" + strings.Repeat("字", 200) + "\n<!-- /app -->\n"
+	gotWide := Parse("Literature/Harbor/wide.md", wide).Snippet
+	if !utf8.ValidString(gotWide) {
+		t.Errorf("wide snippet is not valid UTF-8: %q", gotWide)
+	}
+	if n := len([]rune(gotWide)); n != SnippetMax/3 {
+		t.Errorf("wide snippet runes = %d, want %d (cut at a rune boundary)", n, SnippetMax/3)
+	}
+
 	// A snippet over the cap is cut at a word boundary, never mid-word.
 	long := "---\ntitle: \"x\"\n---\n<!-- app:harbor section=summary -->\n" + strings.Repeat("word ", 200) + "\n<!-- /app -->\n"
 	got := Parse("Literature/Harbor/x.md", long).Snippet
@@ -125,6 +136,32 @@ func TestParseSummarySnippetEdgeCases(t *testing.T) {
 		if got := Parse("Literature/Glimmer/b.md", c).Progress; got != tc.want {
 			t.Errorf("%s: progress = %d, want %d", tc.raw, got, tc.want)
 		}
+	}
+}
+
+func TestParseDecodesQuotedScalarsTheWayIngestWritesThem(t *testing.T) {
+	// ingest's quoteYAML double-quotes a title and escapes ", \, newlines, tabs and control runes.
+	content := "---\ntitle: \"The \\\"Best\\\" Bread\"\nkind: \"article\"\nsource_app: \"harbor\"\n---\nBody.\n"
+	item := Parse("Literature/Harbor/bread.md", content)
+	if item.Title != `The "Best" Bread` {
+		t.Errorf("title = %q, want the escapes decoded", item.Title)
+	}
+	if item.Kind != "article" || item.SourceApp != "harbor" {
+		t.Errorf("kind = %q, source_app = %q", item.Kind, item.SourceApp)
+	}
+
+	// A backslash, a tab and a \uXXXX control rune in a value all come back as written.
+	esc := "---\ntitle: \"a\\\\b\\tc\\u0001d\"\n---\nBody.\n"
+	if got := Parse("Literature/Harbor/esc.md", esc).Title; got != "a\\b\tc\x01d" {
+		t.Errorf("title = %q, want the escapes decoded", got)
+	}
+
+	// Single-quoted YAML doubles its own quote; unreadable double-quoted text is left as its inside.
+	if got := Parse("Literature/Harbor/sq.md", "---\ntitle: 'It''s a note'\n---\n").Title; got != "It's a note" {
+		t.Errorf("single-quoted title = %q", got)
+	}
+	if got := Parse("Literature/Harbor/bad.md", "---\ntitle: \"broken \\q escape\"\n---\n").Title; got != `broken \q escape` {
+		t.Errorf("badly escaped title = %q, want the inside of the quotes", got)
 	}
 }
 
@@ -176,6 +213,9 @@ func FuzzParse(f *testing.F) {
 			t.Errorf("progress %d out of range", item.Progress)
 		}
 		// The snippet is a single line with no run of spaces, and never the marker itself.
+		if !utf8.ValidString(item.Snippet) {
+			t.Errorf("snippet is not valid UTF-8: %q", item.Snippet)
+		}
 		if strings.ContainsAny(item.Snippet, "\n\r\t") || strings.Contains(item.Snippet, "<!--") {
 			t.Errorf("snippet not clean: %q", item.Snippet)
 		}

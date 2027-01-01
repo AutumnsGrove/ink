@@ -352,7 +352,7 @@ test.describe('the shell', () => {
     await expect(page.getByRole('button', { name: 'Update now' })).toBeDisabled();
   });
 
-  test('the Literature screen replaces the last placeholder and the rail leads back to the note', async ({
+  test('the Literature screen replaces the last placeholder, and a way back to the note is visible', async ({
     page,
   }) => {
     await openApp(page);
@@ -362,10 +362,14 @@ test.describe('the shell', () => {
     await goTo(page, 'Literature');
     await expect(page.getByRole('heading', { level: 1, name: 'Literature' })).toBeVisible();
     await expect(page.getByText('Nothing saved here yet.')).toBeVisible();
-    await page
-      .locator('nav[aria-label="Main"] button[aria-label="Inky Letters, back to the note"]:visible')
-      .click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Slow software' })).toBeVisible();
+    if (await page.locator('nav.rail').isVisible()) {
+      // Desktop: the rail's brand button leads back to the note.
+      await page.locator('nav.rail button[aria-label="Inky Letters, back to the note"]').click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Slow software' })).toBeVisible();
+    } else {
+      // Phone: the rail is hidden and the tab bar has no back-to-note button; the quick switcher does.
+      await openNote(page, 'Slow software');
+    }
   });
 
   test('the plus button captures a new note through the sync client', async ({ page, request }) => {
