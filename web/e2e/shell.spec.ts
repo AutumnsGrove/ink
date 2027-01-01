@@ -352,14 +352,19 @@ test.describe('the shell', () => {
     await expect(page.getByRole('button', { name: 'Update now' })).toBeDisabled();
   });
 
-  test('the placeholder screens are reachable and say what is coming', async ({ page }) => {
+  test('the Literature screen replaces the last placeholder and the rail leads back to the note', async ({
+    page,
+  }) => {
     await openApp(page);
     await openNote(page, 'Slow software');
-    // Search is a real screen since S6b (e2e/search.spec.ts) and Graph since S7 (e2e/graph.spec.ts);
-    // Literature still says what is coming.
+    // Search is a real screen since S6b (e2e/search.spec.ts), Graph since S7 (e2e/graph.spec.ts) and
+    // Literature since D135 (e2e/literature.spec.ts); this vault has no Literature/ notes, so it says so.
     await goTo(page, 'Literature');
     await expect(page.getByRole('heading', { level: 1, name: 'Literature' })).toBeVisible();
-    await page.getByRole('button', { name: 'Back to the note', exact: true }).click();
+    await expect(page.getByText('Nothing saved here yet.')).toBeVisible();
+    await page
+      .locator('nav[aria-label="Main"] button[aria-label="Inky Letters, back to the note"]:visible')
+      .click();
     await expect(page.getByRole('heading', { level: 1, name: 'Slow software' })).toBeVisible();
   });
 
