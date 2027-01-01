@@ -143,6 +143,19 @@ export interface LinkIndexRecord {
   links: IndexedLink[];
 }
 
+/** One row of the Literature shelf cached from GET /api/literature (D135): the shelf works offline
+ *  without note bodies, which a phone does not hold. */
+export interface LiteratureRecord {
+  path: string;
+  title: string;
+  kind: string;
+  source_app: string;
+  saved_at: string;
+  progress?: number;
+  snippet?: string;
+  tags: string[];
+}
+
 export type OutboxStatus = 'pending' | 'conflict' | 'failed';
 
 export interface ConflictDetail {
@@ -197,6 +210,9 @@ export interface ReplicaTx {
   putLinkIndex(rec: LinkIndexRecord): Promise<void>;
   deleteLinkIndex(path: string): Promise<void>;
   allLinkIndex(): Promise<LinkIndexRecord[]>;
+  putLiterature(rec: LiteratureRecord): Promise<void>;
+  clearLiterature(): Promise<void>;
+  allLiterature(): Promise<LiteratureRecord[]>;
 }
 
 export interface Replica {

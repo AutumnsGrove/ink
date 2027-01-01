@@ -55,6 +55,7 @@ import {
   type RemoteResult,
 } from './wiki';
 import { addTag, FLEETING_TAG, isFleeting, noteTags, removeTag, TagCache } from './tags';
+import { sortShelf, type ShelfItem } from './literature';
 import { DraftStore } from './draft';
 import { attachmentPath, imageMediaType, MAX_ATTACHMENT_BYTES } from './attachmentName';
 import { Trail, type Place } from '../gesture/trail';
@@ -192,6 +193,7 @@ export class InkSession {
   private afterSyncWork: Promise<void> = Promise.resolve();
   private failureWork: Promise<void> = Promise.resolve();
   private linkIndexSynced = false;
+  private literatureSynced = false;
   private pendingCreates = new SvelteMap<
     string,
     Promise<{ ok: true; path: string } | { ok: false; error: string }>
@@ -322,6 +324,9 @@ export class InkSession {
   searchEpoch = $state(0);
   /** Bumped whenever the replica's notes or links change, so the Graph screen re-reads them (D107). */
   graphEpoch = $state(0);
+  /** The Literature shelf (D29, D135): the rows of GET /api/literature, cached in the replica so the
+   *  screen works offline without note bodies. Sorted newest saved first. */
+  literature = $state<ShelfItem[]>([]);
   /** The Search screen's box text and the Folder and Tag chips. */
   searchBox = $state('');
   searchFolder = $state<string | null>(null);
@@ -388,6 +393,7 @@ export class InkSession {
       this.bootError = 'This browser would not keep a local copy of your notes.';
     }
     await this.refreshNotes();
+    await this.loadLiteratureFromReplica();
     this.firstSync.fresh = this.notes.length === 0;
     await this.refreshOutbox();
     this.booting = false;
@@ -748,6 +754,9 @@ export class InkSession {
     if (!this.linkIndexSynced || report.pulled > 0 || report.pushed > 0 || report.resynced) {
       await this.refreshLinkIndex();
     }
+    if (!this.literatureSynced || report.pulled > 0 || report.pushed > 0 || report.resynced) {
+      await this.refreshLiterature();
+    }
     if (report.pulled > 0 || report.pushed > 0 || report.resynced) {
       await this.hydrateWanted();
       await this.refreshTags();
@@ -850,6 +859,44 @@ export class InkSession {
     const rows = await this.replica.read((tx) => tx.allLinkIndex());
     this.aliasesByPath = new SvelteMap(rows.map((r) => [r.path, r.aliases ?? []]));
     this.resolverEpoch++;
+  }
+
+  /**
+   * Restocks the Literature shelf from GET /api/literature (D135): the server parses the vault's
+   * Literature/ notes for their frontmatter and the summary's first lines, and the replica keeps the
+   * last answer so the screen works offline — a phone does not hold those notes' bodies.
+   */
+  private async refreshLiterature(): Promise<void> {
+    if (!this.api || !this.replica) return;
+    try {
+      const res = await this.api.literature();
+      const replica = this.replica;
+      await replica.transaction(async (tx) => {
+        await tx.clearLiterature();
+        for (const it of res.items) {
+          await tx.putLiterature({
+            path: it.path,
+            title: it.title,
+            kind: it.kind,
+            source_app: it.source_app,
+            saved_at: it.saved_at,
+            progress: it.progress,
+            snippet: it.snippet,
+            tags: Array.isArray(it.tags) ? it.tags : [],
+          });
+        }
+      });
+      this.literatureSynced = true;
+      await this.loadLiteratureFromReplica();
+    } catch {
+      // offline or the server is down: the replica's copy stays what this device has
+    }
+  }
+
+  private async loadLiteratureFromReplica(): Promise<void> {
+    if (!this.replica) return;
+    const rows = await this.replica.read((tx) => tx.allLiterature());
+    this.literature = sortShelf(rows);
   }
 
   /** Reads the outbox: unresolved conflicts for the banners, and the oldest wait for the warning (D79). */
