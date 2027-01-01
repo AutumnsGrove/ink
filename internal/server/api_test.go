@@ -487,3 +487,64 @@ func TestLinkIndexEndpointReturnsAliasesAndLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestLiteratureEndpointReturnsTheShelf(t *testing.T) {
+	h, _, _ := newDataServer(t)
+	pushNote(t, h, "ingest:harbor", 1, "Literature/Harbor/the-quiet-web.md",
+		"---\ntitle: \"The quiet web\"\ntags: [\"web\"]\nsource_app: \"harbor\"\nkind: \"article\"\n"+
+			"harbor_saved_at: \"2025-03-12T10:00:00Z\"\n---\n"+
+			"<!-- app:harbor section=summary -->\nSmall, slow sites are still being written.\n<!-- /app -->\n")
+	pushNote(t, h, "ingest:harbor", 2, "Saved/product/pot.md",
+		"---\ntitle: \"Pot\"\nkind: \"product\"\n---\nA pot.\n")
+	pushNote(t, h, "dev1", 1, "Notes/plain.md", "Not literature.\n")
+
+	// Every /api/* route carries the identity lock.
+	if rec := request(t, h, http.MethodGet, "/api/literature", "example.test", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("GET /api/literature without login = %d, want 403", rec.Code)
+	}
+
+	rec := request(t, h, http.MethodGet, "/api/literature", "example.test", authed())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/literature = %d: %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Errorf("content type = %q", ct)
+	}
+	var body struct {
+		Items []struct {
+			Path      string   `json:"path"`
+			Title     string   `json:"title"`
+			Kind      string   `json:"kind"`
+			SourceApp string   `json:"source_app"`
+			SavedAt   string   `json:"saved_at"`
+			Progress  int      `json:"progress"`
+			Snippet   string   `json:"snippet"`
+			Tags      []string `json:"tags"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode literature: %v", err)
+	}
+	if len(body.Items) != 1 {
+		t.Fatalf("literature items = %+v, want only the Literature/ note", body.Items)
+	}
+	it := body.Items[0]
+	if it.Path != "Literature/Harbor/the-quiet-web.md" || it.Title != "The quiet web" ||
+		it.Kind != "article" || it.SourceApp != "harbor" || it.SavedAt != "2025-03-12T10:00:00Z" ||
+		it.Snippet != "Small, slow sites are still being written." {
+		t.Errorf("item = %+v", it)
+	}
+	if len(it.Tags) != 1 || it.Tags[0] != "web" {
+		t.Errorf("tags = %v, want [web]", it.Tags)
+	}
+	if it.Progress != 0 {
+		t.Errorf("progress = %d, want 0", it.Progress)
+	}
+
+	// An empty vault answers an empty list, never null.
+	h2, _, _ := newDataServer(t)
+	rec = request(t, h2, http.MethodGet, "/api/literature", "example.test", authed())
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"items":[]`) {
+		t.Fatalf("empty shelf = %d: %s", rec.Code, rec.Body.String())
+	}
+}

@@ -288,6 +288,17 @@ func (s *Server) handleLinkIndex(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"notes": notes})
 }
 
+// handleLiterature answers the shelf's rows (D29, D135): the vault's Literature/ notes parsed for
+// frontmatter and the summary's first lines, with tags from the index. Read-only; Saved/ is not on it.
+func (s *Server) handleLiterature(w http.ResponseWriter, r *http.Request) {
+	items, err := s.data.Literature(r.Context())
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 	nodes, edges, err := s.data.Graph(r.Context())
 	if err != nil {

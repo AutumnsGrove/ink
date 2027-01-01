@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AutumnsGrove/ink/internal/literature"
 	"github.com/AutumnsGrove/ink/internal/sync"
 	"github.com/AutumnsGrove/ink/internal/vault"
 )
@@ -1271,5 +1272,65 @@ func TestLinkIndexReturnsAliasesAndLinksWithEmptyArrays(t *testing.T) {
 	if notes[2].Path != "Projects/Slow.md" || len(notes[2].Aliases) != 2 ||
 		notes[2].Aliases[0] != "Calm software" || len(notes[2].Links) != 0 {
 		t.Errorf("Projects/Slow.md row = %+v", notes[2])
+	}
+}
+
+func TestLiteratureReturnsTheShelfNotesOnly(t *testing.T) {
+	s := newTestStore(t)
+	eng, _ := newTestEngine(s)
+	pushOne(t, eng, "ingest:harbor", 1, sync.Op{
+		Kind: sync.KindCreate, Path: "Literature/Harbor/the-quiet-web.md",
+		Content: "---\ntitle: \"The quiet web\"\ntags: [\"web\"]\nsource_app: \"harbor\"\n" +
+			"kind: \"article\"\nharbor_saved_at: \"2025-03-12T10:00:00Z\"\n---\n" +
+			"<!-- app:harbor section=summary -->\nSmall, slow sites are still being written. #craft\n<!-- /app -->\n",
+	})
+	pushOne(t, eng, "ingest:harbor", 2, sync.Op{
+		Kind: sync.KindCreate, Path: "Saved/product/pot.md",
+		Content: "---\ntitle: \"Pot\"\nkind: \"product\"\n---\nA pot.\n",
+	})
+	pushOne(t, eng, "dev1", 1, sync.Op{
+		Kind: sync.KindCreate, Path: "Notes/plain.md", Content: "Not literature.\n",
+	})
+	pushOne(t, eng, "ingest:glimmer", 1, sync.Op{
+		Kind: sync.KindCreate, Path: "Literature/Glimmer/a-sonnet.md",
+		Content: "---\ntitle: \"A Sonnet\"\nsource_app: \"glimmer\"\nkind: \"epub\"\n" +
+			"created: \"2026-12-24T02:48:39Z\"\nglimmer_progress: \"42\"\n---\nBody.\n",
+	})
+	gone := pushOne(t, eng, "dev1", 2, sync.Op{
+		Kind: sync.KindCreate, Path: "Literature/Harbor/gone.md", Content: "Gone soon.\n",
+	})
+	pushOne(t, eng, "dev1", 3, sync.Op{Kind: sync.KindDelete, Path: "Literature/Harbor/gone.md", BaseHash: gone.HeadHash})
+
+	items, err := s.Literature(context.Background())
+	if err != nil {
+		t.Fatalf("Literature: %v", err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("Literature items = %+v, want the 2 live Literature/ notes", items)
+	}
+	byPath := map[string]literature.Item{}
+	for _, it := range items {
+		byPath[it.Path] = it
+	}
+	harbor, ok := byPath["Literature/Harbor/the-quiet-web.md"]
+	if !ok {
+		t.Fatalf("Harbor note missing from %+v", items)
+	}
+	if harbor.Title != "The quiet web" || harbor.Kind != "article" || harbor.SourceApp != "harbor" {
+		t.Errorf("Harbor row = %+v", harbor)
+	}
+	// Tags come from the index: the frontmatter list and the inline tag, sorted.
+	if len(harbor.Tags) != 2 || harbor.Tags[0] != "craft" || harbor.Tags[1] != "web" {
+		t.Errorf("Harbor tags = %v, want [craft web]", harbor.Tags)
+	}
+	if harbor.Snippet != "Small, slow sites are still being written. #craft" {
+		t.Errorf("Harbor snippet = %q", harbor.Snippet)
+	}
+	glimmer, ok := byPath["Literature/Glimmer/a-sonnet.md"]
+	if !ok {
+		t.Fatalf("Glimmer note missing from %+v", items)
+	}
+	if glimmer.Progress != 42 || glimmer.Tags == nil || glimmer.Snippet != "" {
+		t.Errorf("Glimmer row = %+v", glimmer)
 	}
 }

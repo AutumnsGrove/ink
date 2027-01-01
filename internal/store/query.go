@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/AutumnsGrove/ink/internal/literature"
 	"github.com/AutumnsGrove/ink/internal/sync"
 	"github.com/AutumnsGrove/ink/internal/vault"
 )
@@ -500,4 +501,54 @@ func (s *Store) LinkIndex(ctx context.Context) ([]LinkIndexNote, error) {
 	}
 	_ = linkRows.Close()
 	return notes, nil
+}
+
+// Literature returns the shelf's rows (D135): every live note under Literature/, parsed for the
+// frontmatter fields and the first lines of the summary section, with its tags from the index. Saved/
+// notes are not on the shelf; deleted notes are not either.
+func (s *Store) Literature(ctx context.Context) ([]literature.Item, error) {
+	items := []literature.Item{}
+	rows, err := s.readers.QueryContext(ctx,
+		`SELECT f.path, c.bytes FROM files f JOIN note_contents c ON c.hash = f.head_hash
+		 WHERE f.deleted = 0 AND f.kind = 'note' AND substr(f.path, 1, 11) = 'Literature/'
+		 ORDER BY f.path`)
+	if err != nil {
+		return nil, fmt.Errorf("store: literature: %w", err)
+	}
+	index := map[string]int{}
+	for rows.Next() {
+		var p string
+		var content []byte
+		if scanErr := rows.Scan(&p, &content); scanErr != nil {
+			_ = rows.Close()
+			return nil, scanErr
+		}
+		index[p] = len(items)
+		items = append(items, literature.Parse(p, string(content)))
+	}
+	if err = rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+
+	tagRows, err := s.readers.QueryContext(ctx,
+		`SELECT path, tag FROM tags WHERE substr(path, 1, 11) = 'Literature/' ORDER BY path, tag`)
+	if err != nil {
+		return nil, fmt.Errorf("store: literature tags: %w", err)
+	}
+	defer func() { _ = tagRows.Close() }()
+	for tagRows.Next() {
+		var p, tag string
+		if scanErr := tagRows.Scan(&p, &tag); scanErr != nil {
+			return nil, scanErr
+		}
+		if i, ok := index[p]; ok {
+			items[i].Tags = append(items[i].Tags, tag)
+		}
+	}
+	if err = tagRows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
