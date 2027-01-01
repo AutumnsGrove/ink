@@ -270,6 +270,7 @@ vault-relative with `/` separators, each segment URL-escaped.
 | `GET /api/links/{path}` | identity | `{outgoing:[{dst_raw, dst_path, kind}], backlinks:[{path, kind}]}` |
 | `GET /api/graph` | identity | `{nodes:[{path, title, folder, tags}], edges:[{source, target, kind}]}` — resolved links only; live notes outside `_ink/` (D107). |
 | `GET /api/index/links` | identity | `{notes:[{path, aliases:[...], links:[{dst_raw, kind}]}]}` — every live note's raw links and aliases for the device-side link index (S5, D89); no-store, gzip-able. |
+| `GET /api/literature` | identity | `{items:[{path, title, kind, source_app, saved_at, progress?, snippet?, tags}]}` — the Literature shelf's rows: every live note under `Literature/` parsed for the frontmatter the apps write and the first lines of its `summary` section, tags from the index (D135, D136); `Saved/` is not on it; no-store, gzip-able. |
 | `GET /api/versions/{path}` | identity | `{versions:[{id, hash, size, ts, device, kind, parent_hash}]}`, newest first. |
 | `GET /api/contents/{hash}` | identity | Raw bytes of any stored note version (`text/markdown; charset=utf-8`) — the merge base/head/incoming. |
 | `POST /api/contents/batch` | identity + Origin | `{hashes:[...]}` (at most 100) → `{contents:[{hash, content}], missing:[hash]}`. Many note bodies in one gzipped response, for first sync and the phone's catch-up. A malformed hash is `invalid`; the response is capped at 8 MiB and a request that would exceed it returns what fits, with the rest in `missing`. Read-only. |

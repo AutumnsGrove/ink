@@ -2790,3 +2790,27 @@ articles, 431 videos, 30 papers, 22 books, 14 movies, 6 podcasts; Glimmer: 3 pas
 - **Opening an item:** the existing note reader — the note is the truth; no detail screen and no new server
   route. The shelf is derived from the replica (frontmatter and the marked sections), so it works offline.
 - **Not in this slice:** the D29 Listen player, and the "Reading" setting for where new highlights go.
+
+## D136 — Building the Literature screen: a projection cached in the replica
+
+Settled 2027-01-01, building D135. This supersedes D135's "no new server route": the shelf's rows need
+frontmatter fields and summary words the replica index does not carry, so a read-only projection feeds
+them and the replica caches its answer. The replica's index carries title, path, tags and `updated_at`
+only — not `kind`, `source_app`, the saved date or `glimmer_progress`, and never the summary's words; a
+phone holds a few hundred bodies, not 1,271.
+
+- **Server projection:** `GET /api/literature` (identity lock, no-store, gzip-able) answers one row per
+  live `Literature/` note: `path, title, kind, source_app, saved_at, progress?, snippet?, tags`. The
+  parse is pure (`internal/literature`): frontmatter scalars (title, kind, source_app, `harbor_saved_at`
+  else `created`, `glimmer_progress` clamped to 0–100) and the first `section=summary` marked region,
+  collapsed to one line and cut to 280 bytes at a word boundary. `store.Literature` joins the live
+  notes' content with the index's tags. No schema change, no sync-contract change; `Saved/` is out.
+- **Cache:** the web replica gains a `literature` store (DB version 5), refilled from that route after a
+  sync pass that moved anything (like the link index), so the shelf works offline from the last answer
+  even on a device that holds no Literature bodies.
+- **Screen:** `LiteratureScreen.svelte` replaces the placeholder (and `Placeholder.svelte` goes):
+  kind chips from the notes' own kinds, most numerous first, with their counts; rows newest saved first
+  (`saved_at`, ties by title), each title, kind, app and saved date, the summary's first lines, the tags
+  and a progress bar when there is one; a row opens the note in the note reader; an empty shelf says
+  what will fill it. A pressed kind that syncs away falls back to the whole list.
+- **Not in this slice:** the D29 Listen player and the "Reading" setting for where new highlights go.
