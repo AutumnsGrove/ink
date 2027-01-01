@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
-  import type { InkSession, ScreenName } from '../app/session.svelte';
+  import type { InkSession } from '../app/session.svelte';
   import type { Direction } from '../gesture/swipe';
   import { swipeable, type Gesture } from '../gesture/touch';
   import CaptureSheet from './CaptureSheet.svelte';
@@ -13,7 +13,7 @@
   import HistoryScreen from './HistoryScreen.svelte';
   import More from './More.svelte';
   import NoteColumn from './NoteColumn.svelte';
-  import Placeholder from './Placeholder.svelte';
+  import LiteratureScreen from './LiteratureScreen.svelte';
   import Rail from './Rail.svelte';
   import SearchScreen from './SearchScreen.svelte';
   import Settings from './Settings.svelte';
@@ -25,13 +25,6 @@
   import Updates from './Updates.svelte';
 
   let { session }: { session: InkSession } = $props();
-
-  const placeholders: Partial<Record<ScreenName, { title: string; body: string }>> = {
-    literature: {
-      title: 'Literature',
-      body: 'Literature arrives later: a shelf of what you read and listened to.',
-    },
-  };
 
   /** How close to the left edge a swipe must start to mean "back" from a note. */
   const EDGE = 28;
@@ -171,9 +164,8 @@
         <TrashScreen {session} />
       {:else if session.screen === 'firstsync'}
         <FirstSyncScreen {session} />
-      {:else}
-        {@const p = placeholders[session.screen]}
-        <Placeholder title={p?.title ?? ''} body={p?.body ?? ''} {session} />
+      {:else if session.screen === 'literature'}
+        <LiteratureScreen {session} />
       {/if}
     </main>
     <TabBar {session} />
