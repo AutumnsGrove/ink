@@ -991,11 +991,23 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   `Literature/` (Harbor and Glimmer's notes), newest saved first, kind chips with their counts (the notes'
   own `kind` labels, most numerous first), rows carrying title, kind, source app and saved date, the
   summary's first lines and its tags, and a quiet `glimmer_progress` bar on Glimmer's items; a row opens the
-  note in the note reader. Derived from the replica (frontmatter and marked sections), so it works offline;
-  no server change, no new route.
+  note in the note reader. The rows come from a read-only `GET /api/literature` (D136) cached in the replica
+  (`literature` store, DB v5), so it works offline on a device that holds no Literature bodies.
 - **Done when**: the screen lists the vault's `Literature/` notes with the real counts, a chip narrows and
   clears the list, a row opens its note, an empty shelf says so, and desktop and phone Playwright, axe and
   the walker cover it.
 - **Settled at scheduling (2027-01-01, qa round 55, D135)**: `Literature/` only (no `Saved/`), one list with
   kind chips, snippet + tags per row, the progress bar when `glimmer_progress` is present.
-- **Designed 2027-01-01 (D135, not built)**: `mockups/literature.html` records the picked frames.
+- **Designed 2027-01-01 (D135)**: `mockups/literature.html` records the picked frames.
+- **Landed 2027-01-01 (D136)**: `internal/literature` (pure: frontmatter title/kind/source_app/
+  `harbor_saved_at` else `created`, `glimmer_progress` clamped to 0–100, the first `section=summary`
+  region cut to 280 bytes at a word boundary) with tests and a fuzz target; `store.Literature` (live
+  `Literature/` notes' content joined with the index's tags, `Saved/` out) with a store test;
+  `GET /api/literature` with handler tests (403 without identity, empty vault answers `items:[]`);
+  replica DB version 5 `literature` store + migration test, api client `literature()`, session refill after
+  a sync pass that moved anything; `web/src/lib/app/literature.ts` (kind labels, chip counts, newest-saved
+  sort, saved-date format, meta line) with Vitest; `LiteratureScreen.svelte` replaces the placeholder
+  (`Placeholder.svelte` removed, Shell wired), component tests; `e2e/literature.spec.ts` across
+  desktop-chromium, desktop-webkit and phone-webkit (list order, chips narrow, row opens its note,
+  `Saved/` off the shelf, axe clean, offline from the replica, empty shelf) and the shell spec's last
+  placeholder test rewritten; `make check` green (558 web tests).
