@@ -2881,3 +2881,91 @@ with synthetic notes (D31, D110). The third M3 slice is the desktop note menu at
 - **Status:** `mockups/desktop-note-menu.html` records the frames; not built yet. Review of the first
   draft (pi-review on #88) caught the label mismatch in the History frames and the local-move gap; both
   are fixed here before the build.
+
+## D138 — Building M3c: the note menu, the app trash, the slide-over History and the agent's move intents
+
+Settled 2027-01-02 while landing D137 (`feat/the-desktop-note-menu`). Each call the design left to the
+build, plus the Go agent change a local move needs.
+
+- **Rename core:** `NoteRename.target` ports the web's `renameTarget`; `NoteRename.planRewrites` mirrors the
+  server's `planLinkRewrites`, and `LinkRewrite` is a byte-faithful Swift port of
+  `vault.RewriteMovedLinksFrom` (wikilinks, embeds, markdown links, self-links, path links and percent
+  encoding). Both are pinned to the shared `internal/vault/testdata/conformance.json`, which gains a
+  `rewrite` section (8 cases) read by Go and Swift tests. A failed local write or move removes the intent
+  and shows the error beside the field; the note list is rescanned.
+- **Tags edit:** `FrontmatterEdit.addTag` ports the web's `parseFrontmatter`/`setProperty`/`quoteScalar` and
+  `addTag` exactly, including rewriting an inline `tags: [a, b]` as a block list and keeping CRLF; only the
+  `tags` property's lines change.
+- **Vault move and app trash:** `VaultWriter.move` uses `renameatx_np(RENAME_EXCL)` (no clobber; a case-only
+  rename uses plain `rename`) and fsyncs both folders. `AppTrash` moves the file to
+  `~/Library/Application Support/place.grove.inky-letters/Trash/<path>` (`INK_TRASH_DIR` overrides for
+  dev/tests), numbers a second copy of the same path (`Name 2.md`), and restores with the same no-clobber
+  move. Trash cleanup is left to the later desktop Trash slice.
+- **Delete selects the next note:** unlike the web (which clears the open note), the desktop opens the note
+  that follows in the list (or the previous one at the end) as mockup frame 4 shows. Delete's toast carries
+  Undo and the title; a restore refuses when the path is taken ("<Title> could not be restored: that name
+  is taken now.").
+- **Toast:** `ToastNotice` at the detail's bottom centre; replaced by the next notice, cleared by the Undo
+  action or a click on its words, no timer. Rename says "Renamed to <Title>", send to slip box "Sent to the
+  slip box", delete "Deleted <Title>", restore "Restored as a new version".
+- **Slip box:** send to slip box rewrites the tag at the old path, then moves; writes a move intent when the
+  folder changes; renames the Recents entry (new `NoteRecents.rename`, D94); keeps the note open at its new
+  path and keeps Editing's draft in sync with the new bytes.
+- **History client:** `HistoryClient` uses `URLSession` against the server in `status.json`, falling back to
+  `config.json`; paths use the web's `noteHref` escaping. Labels and dates port `history.ts`
+  (`formatWhen`, `versionKindLabel`, `versionSummary`, `deviceLabel`) and the diff ports `merge3.ts`'s
+  Myers `diffLines` with `versionDiff`'s 3-line context ellipsis. The device name comes from the agent's
+  `state.json`/`status.json` (`AgentDirectory.identity`). History and Links are one slide-over at a time;
+  navigating closes the panel, Escape closes it. Restore writes the chosen bytes with `VaultWriter` and
+  reloads the versions; a failed fetch shows the web's line.
+- **Go agent move intents:** `internal/agent/moves.go` reads `<agent dir>/moves/*.json` (`MoveIntent
+  {from,to,at}`) at the end of `scanLocal`: it collapses chains before the folder-match check, waits while
+  the folder does not match (30 s staleness; stale when `from` reappears beside `to`), drops an unassigned
+  update for `from`, and while an assigned update waits it drops this pass's create/delete so only the
+  update uploads (the next scan re-queues them and converts once the head moved). Conversion cancels the
+  pair, appends one `note.move` with the tracked base head at the end of the outbox, moves mirror state to
+  `to`, and removes the intent. `PendingOp` gains `to_path`; `applyPushOK` handles a move by recording the
+  server's move head on `to` and queueing one follow-up update when local bytes differ;
+  `handleMoveConflict` keeps the server copy at `from` and the local bytes as a create at `to` with a
+  conflict notice; pull skips this device's own log entries (and their body fetches) so a move never
+  replays over local bytes. `MemStore.VersionKinds` is a test helper for asserting the move stayed a move.
+- **Tests:** Swift `test.sh` passes 143 tests in 29 suites (rewrite conformance, rename rules and plan,
+  frontmatter tag edits, vault move and app trash, move intents and agent files, history endpoint/client/
+  diff/labels/dates); Go agent tests cover the move with intent, the self-rewrite follow-up, unassigned
+  and assigned pending updates, waiting/stale intents, a never-synced intent, chained intents and a
+  conflicted move; `make check` green; `mac/InkyLetters/build.sh` builds the bundle.
+
+## D139 — M3c review fixes: transactional rename, safe restore, coalesced pull, exists-conflict source
+
+Settled 2027-01-02 from pi-review on PR #89 (four blocking findings, each with a regression test).
+
+- **Rename is transactional:** `NoteRename.apply` moves the file first, then writes the moved note's own
+  rewrite and the other notes' rewrites; on any failure it rolls back what it wrote and moves the file back
+  (and the model removes the intent), so links never point at a path that does not exist.
+- **Restore keeps unsent words:** before writing a restored version, `restoreVersion` compares the local
+  bytes with the server's current head and the restored bytes (`NoteRestore.mustPreserveLocalCopy`); when
+  today's bytes are not in history yet they are written beside the note as a conflict copy (D125's writer)
+  first, and the toast says so. Nothing is overwritten without a copy.
+- **Pull applies only the newest entry per path:** `pull` computes the newest log entry per path across the
+  whole page (including this device's own entries, which it still skips); older entries never write bytes.
+  A move's source deletion still runs even when its destination body is superseded. This stops a server
+  `rename` self-rewrite from overwriting a local slip-box tag or edit before this device's own follow-up
+  update is skipped, and keeps a normal remote move + update page landing on the final head.
+- **An `exists` move conflict restores the source from its base:** `applyMove` reports the destination's
+  head for `exists`, so the agent fetches `op.BaseHash` (the source's own head) instead of writing the
+  destination's bytes to the source, then keeps the local words as a create at `to` (which the server
+  turns into a conflict copy if the destination is live there too).
+- **Tests:** Swift `test.sh` passes 146 tests in 31 suites (new rename apply/rollback and restore-copy
+  cases); Go agent tests add a move with self-rewrite and tag edit (server rename entry + follow-up),
+  an existing-destination move conflict, and a remote move + update in one page.
+- **Cross-page pull coalescing (second review round on #89):** per-page newest-entry coalescing was not
+  enough — a move with 198 incoming links fills one 200-entry page with move + rewrites + the
+  `rename`-attributed self-rewrite, and this device's own follow-up update lands on page 2. `FileState`
+  now carries `head_seq` (the log seq of the head this device last applied or pushed; `applyPushOK` sets
+  it from the push result, `applyNoteBody` from the pulled entry). Pull skips any entry older than the
+  tracked head before applying or fetching its body, so a superseded self-rewrite can never overwrite
+  local move bytes across a page boundary. Regression test: a 198-incoming-link move, tag + self-rewrite,
+  two-page pull, local bytes and state intact.
+- **Guard seeds lookup:** the `guard` CI job failed with 141 when `FuzzParse` matched two packages
+  (`internal/literature` and `internal/vault`): `scripts/guard.sh` used `git grep ... | head -1` under
+  `set -o pipefail`, and `head` closing early signalled SIGPIPE. The lookup now drains with `sed -n '1p'`.

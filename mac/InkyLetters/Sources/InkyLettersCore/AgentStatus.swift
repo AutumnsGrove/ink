@@ -88,3 +88,71 @@ public struct AgentStatus: Decodable, Sendable, Equatable {
         (conflicts ?? 0) > 0 || state == "error"
     }
 }
+
+/// The desktop's own identity as History labels it (D137): the agent's device id and name, read from the
+/// agent directory (`INK_AGENT_DIR`, else `~/.config/ink-agent`). Only History opens this.
+public struct AgentIdentity: Equatable, Sendable {
+    public let id: String
+    public let name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// Where the Go agent keeps its files, and the little the desktop reads from them.
+public enum AgentDirectory {
+    public static var defaultURL: URL {
+        let env = ProcessInfo.processInfo.environment
+        if let override = env["INK_AGENT_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: (override as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/ink-agent", isDirectory: true)
+    }
+
+    private struct StatusFile: Decodable {
+        let server: String?
+        let device_name: String?
+    }
+
+    private struct ConfigFile: Decodable {
+        let server: String?
+        let device_name: String?
+    }
+
+    private struct StateFile: Decodable {
+        let device_id: String?
+        let device_name: String?
+    }
+
+    private static func load<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    /// The server the agent mirrors with: status.json's `server`, else config.json's `server`.
+    public static func serverURL(in dir: URL = defaultURL) -> String? {
+        if let status = load(StatusFile.self, from: dir.appendingPathComponent("status.json")),
+           let server = status.server, !server.isEmpty {
+            return server
+        }
+        if let config = load(ConfigFile.self, from: dir.appendingPathComponent("config.json")),
+           let server = config.server, !server.isEmpty {
+            return server
+        }
+        return nil
+    }
+
+    /// The agent's own device id and name for History's device labels.
+    public static func identity(in dir: URL = defaultURL) -> AgentIdentity? {
+        let status = load(StatusFile.self, from: dir.appendingPathComponent("status.json"))
+        let config = load(ConfigFile.self, from: dir.appendingPathComponent("config.json"))
+        let state = load(StateFile.self, from: dir.appendingPathComponent("state.json"))
+        let id = state?.device_id ?? ""
+        let name = state?.device_name ?? status?.device_name ?? config?.device_name ?? ""
+        if id.isEmpty && name.isEmpty { return nil }
+        return AgentIdentity(id: id, name: name.isEmpty ? "this Mac" : name)
+    }
+}

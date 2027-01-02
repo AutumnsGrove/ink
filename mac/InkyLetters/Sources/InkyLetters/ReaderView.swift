@@ -32,6 +32,12 @@ struct DiskConflict: Equatable {
     let missing: Bool
 }
 
+/// One transient notice at the bottom of the window (D137): a message and an optional Undo action.
+struct ToastNotice {
+    let message: String
+    let undo: (() -> Void)?
+}
+
 /// The vault root's visible name in the capture folder list, matching the web's `folderCrumb` (D96).
 func folderLabel(_ folder: String) -> String {
     folder.isEmpty ? topLevelFolderName : folder
@@ -40,6 +46,7 @@ func folderLabel(_ folder: String) -> String {
 final class ReaderModel: ObservableObject {
     let reader: VaultReader
     private let index: VaultIndex
+    private let trash: AppTrash
     /// Bumped by every applied scan, so a slower background scan never overwrites a newer list.
     private var scanGeneration = 0
     private static let recentsKey = "ink.desktop.recents"
@@ -92,6 +99,25 @@ final class ReaderModel: ObservableObject {
     @Published var noteConflict: DiskConflict?
     @Published var noteError: String?
     @Published var discardEditsArmed = false
+    @Published var noteMenuOpen = false
+    @Published var renaming = false
+    @Published var renameDraft = ""
+    @Published var renameError: String?
+    @Published var confirmingDelete = false
+    @Published var toast: ToastNotice?
+    @Published var historyOpen = false
+    @Published var historyPath: String?
+    @Published var versions: [VersionRow] = []
+    @Published var versionsLoading = false
+    @Published var versionsError: String?
+    @Published var versionSel: Int?
+    @Published var versionDiff: [VersionHistory.DiffLine] = []
+    @Published var versionDiffLoading = false
+    @Published var restoreAskId: Int?
+    @Published var historySelfId = ""
+    @Published var historySelfName = "this Mac"
+    private var historyTask: Task<Void, Never>?
+    private var diffTask: Task<Void, Never>?
     private var noteBase = ""
     private var noteSaveTask: DispatchWorkItem?
 
@@ -145,6 +171,7 @@ final class ReaderModel: ObservableObject {
             cacheURL: VaultIndex.defaultCacheURL(for: reader.root),
             build: VaultIndex.currentBuild
         )
+        self.trash = AppTrash(vault: reader.root)
         // Last launch's list, so the first frame has notes; `run` checks it against the disk.
         self.notes = index.snapshot()
         self.recents = NoteRecents.decode(UserDefaults.standard.data(forKey: Self.recentsKey))
@@ -280,6 +307,10 @@ final class ReaderModel: ObservableObject {
 
     func select(_ path: String?, edit: Bool = false) {
         guard settleBeforeLeaving() else { return }
+        noteMenuOpen = false
+        confirmingDelete = false
+        if renaming { cancelRename() }
+        if historyOpen { closeHistory() }
         resetNoteEdit()
         resetDailyEdit()
         guard let path else {
@@ -326,6 +357,10 @@ final class ReaderModel: ObservableObject {
     /// Opens the Today screen for a date without creating the note; the file appears on the first write.
     func openDaily(_ date: String) {
         guard settleBeforeLeaving() else { return }
+        noteMenuOpen = false
+        confirmingDelete = false
+        if renaming { cancelRename() }
+        if historyOpen { closeHistory() }
         resetNoteEdit()
         dailySettings = Daily.loadSettings(using: reader)
         today = Daily.computeToday(now: Date(), settings: dailySettings)
@@ -475,7 +510,11 @@ final class ReaderModel: ObservableObject {
     func toggleLinksPanel() {
         guard selectedPath != nil, dailyDate == nil else { return }
         linksPanelOpen.toggle()
-        if linksPanelOpen { refreshLinks() }
+        if linksPanelOpen {
+            noteMenuOpen = false
+            closeHistory()
+            refreshLinks()
+        }
     }
 
     func closeLinksPanel() {
@@ -733,6 +772,482 @@ final class ReaderModel: ObservableObject {
             noteConflict = DiskConflict(missing: diskContent == nil)
             noteError = nil
             noteSave = .unsaved
+        }
+    }
+
+    // MARK: - Note menu, rename, slip box, delete, toast and history (M3c, D137)
+
+    var canSendToSlipBox: Bool {
+        guard let path = selectedPath, dailyDate == nil else { return false }
+        guard let note = notes.first(where: { $0.path == path }) else { return true }
+        return !note.tags.contains(Capture.fleetingTag)
+    }
+
+    var deleteDialogTitle: String? {
+        guard confirmingDelete, let path = selectedPath, dailyDate == nil else { return nil }
+        return VaultReader.title(for: path)
+    }
+
+    /// The path line under the rename field: the new file as it will be written, live.
+    var renamePreviewPath: String {
+        guard let path = selectedPath, dailyDate == nil else { return "" }
+        if case .ok(let next, _) = NoteRename.target(path: path, rawTitle: renameDraft) {
+            return next
+        }
+        return path
+    }
+
+    func toggleNoteMenu() {
+        guard selectedPath != nil, dailyDate == nil else { return }
+        noteMenuOpen.toggle()
+        if noteMenuOpen {
+            linksPanelOpen = false
+            closeHistory()
+        }
+    }
+
+    func closeNoteMenu() {
+        noteMenuOpen = false
+    }
+
+    func showToast(_ message: String, undo: (() -> Void)? = nil) {
+        toast = ToastNotice(message: message, undo: undo)
+    }
+
+    func dismissToast() {
+        toast = nil
+    }
+
+    func runToastUndo() {
+        guard let undo = toast?.undo else { return }
+        undo()
+    }
+
+    // MARK: Rename (D70, D72, D137)
+
+    func startRename() {
+        guard let path = selectedPath, dailyDate == nil else { return }
+        noteMenuOpen = false
+        renameDraft = VaultReader.title(for: path)
+        renameError = nil
+        renaming = true
+    }
+
+    func cancelRename() {
+        renaming = false
+        renameDraft = ""
+        renameError = nil
+    }
+
+    func submitRename() {
+        guard renaming, let path = selectedPath, dailyDate == nil else { return }
+        switch NoteRename.target(path: path, rawTitle: renameDraft) {
+        case .failed(let message):
+            renameError = message
+            return
+        case .ok(let newPath, let title):
+            if newPath == path {
+                renaming = false
+                renameDraft = ""
+                renameError = nil
+                return
+            }
+            let foldedNew = newPath.precomposedStringWithCanonicalMapping.lowercased()
+            if notes.contains(where: {
+                $0.path != path && $0.path.precomposedStringWithCanonicalMapping.lowercased() == foldedNew
+            }) {
+                renameError = "A note called \(title) already exists in this folder."
+                return
+            }
+            guard settleBeforeLeaving() else {
+                renameError = noteError ?? dailyError ?? "Could not save the open note first."
+                return
+            }
+            let snapshot = notes
+            let plan = NoteRename.planRewrites(notes: snapshot, oldPath: path, newPath: newPath) { candidate in
+                try? self.reader.readNote(path: candidate)
+            }
+            let writer = VaultWriter(root: reader.root)
+            // Hand the move to the agent first so it can queue one note.move (D137); if the agent
+            // directory is not writable the rename still works locally and syncs as delete + create.
+            var intentURL: URL?
+            do {
+                intentURL = try MoveIntents.write(from: path, to: newPath)
+            } catch {
+                intentURL = nil
+            }
+            do {
+                try NoteRename.apply(plan, oldPath: path, newPath: newPath, writer: writer)
+            } catch {
+                if let intentURL { MoveIntents.remove(intentURL) }
+                renameError = error.localizedDescription
+                reloadNotes()
+                return
+            }
+            let finalContent: String
+            if let selfContent = plan.selfContent {
+                finalContent = selfContent
+            } else if let disk = try? reader.readNote(path: newPath) {
+                finalContent = disk
+            } else {
+                finalContent = content
+            }
+            historyOpen = false
+            renaming = false
+            renameDraft = ""
+            renameError = nil
+            recents = NoteRecents.rename(recents, from: path, to: newPath)
+            UserDefaults.standard.set(NoteRecents.encode(recents), forKey: Self.recentsKey)
+            selectedPath = newPath
+            content = finalContent
+            readError = nil
+            if editing {
+                noteBase = finalContent
+                draft = finalContent
+                noteConflict = nil
+                noteError = nil
+                noteSave = .saved
+            }
+            reloadNotes()
+            refreshLinks()
+            showToast("Renamed to \(title)")
+        }
+    }
+
+    // MARK: Send to slip box (D75, D137)
+
+    func sendToSlipBox() {
+        guard let path = selectedPath, dailyDate == nil else { return }
+        noteMenuOpen = false
+        guard settleBeforeLeaving() else {
+            showToast(noteError ?? dailyError ?? "That note could not be moved.")
+            return
+        }
+        let title = VaultReader.title(for: path)
+        let target = "Inbox/\(title).md"
+        let folder = NoteRename.folderOf(path).precomposedStringWithCanonicalMapping.lowercased()
+        let moves = folder != "inbox"
+        let foldedTarget = target.precomposedStringWithCanonicalMapping.lowercased()
+        if moves, notes.contains(where: {
+            $0.path != path && $0.path.precomposedStringWithCanonicalMapping.lowercased() == foldedTarget
+        }) {
+            showToast("A note called \(title) already exists in Inbox.")
+            return
+        }
+        let current: String
+        do {
+            current = try reader.readNote(path: path)
+        } catch {
+            showToast("That note could not be moved.")
+            return
+        }
+        let next = FrontmatterEdit.addTag(current, Capture.fleetingTag)
+        let finalPath = moves ? target : path
+        let writer = VaultWriter(root: reader.root)
+        var intentURL: URL?
+        if moves {
+            intentURL = try? MoveIntents.write(from: path, to: target)
+        }
+        do {
+            if next != current {
+                try writer.writeAtomic(path: path, content: next)
+            }
+            if moves {
+                try writer.move(from: path, to: target)
+            }
+        } catch {
+            if let intentURL { MoveIntents.remove(intentURL) }
+            reloadNotes()
+            showToast("That note could not be moved.")
+            return
+        }
+        if moves {
+            recents = NoteRecents.rename(recents, from: path, to: target)
+            UserDefaults.standard.set(NoteRecents.encode(recents), forKey: Self.recentsKey)
+        }
+        historyOpen = false
+        selectedPath = finalPath
+        content = next
+        if editing {
+            noteBase = next
+            draft = next
+            noteConflict = nil
+            noteError = nil
+            noteSave = .saved
+        }
+        reloadNotes()
+        refreshLinks()
+        showToast("Sent to the slip box")
+    }
+
+    // MARK: Delete and Undo (D137)
+
+    func askDeleteNote() {
+        guard selectedPath != nil, dailyDate == nil else { return }
+        noteMenuOpen = false
+        confirmingDelete = true
+    }
+
+    func cancelDelete() {
+        confirmingDelete = false
+    }
+
+    func deleteNote() {
+        confirmingDelete = false
+        guard let path = selectedPath, dailyDate == nil else { return }
+        guard settleBeforeLeaving() else {
+            showToast("That note could not be deleted")
+            return
+        }
+        let title = VaultReader.title(for: path)
+        let previous = notes
+        let position = previous.firstIndex(where: { $0.path == path })
+        let trashed: String
+        do {
+            trashed = try trash.move(path: path)
+        } catch {
+            showToast("That note could not be deleted")
+            return
+        }
+        resetNoteEdit()
+        resetDailyEdit()
+        linksPanelOpen = false
+        historyOpen = false
+        renaming = false
+        selectedPath = nil
+        content = ""
+        readError = nil
+        reloadNotes()
+        let remaining = previous.filter { $0.path != path }
+        if let position, !remaining.isEmpty {
+            select(remaining[min(position, remaining.count - 1)].path)
+        }
+        showToast("Deleted \(title)") { [weak self] in
+            self?.undoDelete(path: path, trashed: trashed, title: title)
+        }
+    }
+
+    private func undoDelete(path: String, trashed: String, title: String) {
+        guard settleBeforeLeaving() else {
+            showToast("\(title) could not be restored.")
+            return
+        }
+        let folded = path.precomposedStringWithCanonicalMapping.lowercased()
+        if notes.contains(where: { $0.path.precomposedStringWithCanonicalMapping.lowercased() == folded }) {
+            showToast("\(title) could not be restored: that name is taken now.")
+            return
+        }
+        do {
+            try trash.restore(path: path, trashed: trashed)
+        } catch WriterError.exists {
+            showToast("\(title) could not be restored: that name is taken now.")
+            return
+        } catch {
+            showToast("\(title) could not be restored.")
+            return
+        }
+        toast = nil
+        reloadNotes()
+        select(path)
+    }
+
+    // MARK: History (D137)
+
+    private var historyServer: String? {
+        if let server = status?.server, !server.isEmpty { return server }
+        return AgentDirectory.serverURL()
+    }
+
+    func openHistory() {
+        guard let path = selectedPath, dailyDate == nil else { return }
+        noteMenuOpen = false
+        linksPanelOpen = false
+        guard settleBeforeLeaving() else { return }
+        historyOpen = true
+        historyPath = path
+        versions = []
+        versionsLoading = false
+        versionsError = nil
+        versionSel = nil
+        versionDiff = []
+        versionDiffLoading = false
+        restoreAskId = nil
+        if let identity = AgentDirectory.identity() {
+            historySelfId = identity.id
+            historySelfName = identity.name
+        } else {
+            historySelfId = ""
+            historySelfName = "this Mac"
+        }
+        loadHistory()
+    }
+
+    func closeHistory() {
+        historyOpen = false
+        historyTask?.cancel()
+        historyTask = nil
+        diffTask?.cancel()
+        diffTask = nil
+        restoreAskId = nil
+        versionDiffLoading = false
+    }
+
+    private func loadHistory() {
+        guard let path = historyPath else { return }
+        guard let server = historyServer, !server.isEmpty else {
+            versions = []
+            versionDiff = []
+            versionSel = nil
+            versionsError = "History needs a connection to your server. Your notes keep working offline."
+            return
+        }
+        versionsLoading = true
+        versionsError = nil
+        historyTask?.cancel()
+        let client = HistoryClient(server: server)
+        historyTask = Task { [weak self] in
+            do {
+                let rows = try await client.versions(path: path)
+                await MainActor.run {
+                    guard let self, self.historyOpen, self.historyPath == path else { return }
+                    self.versions = rows
+                    self.versionsLoading = false
+                    if let first = rows.first {
+                        self.selectVersion(first.id)
+                    } else {
+                        self.versionSel = nil
+                        self.versionDiff = []
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self, self.historyOpen, self.historyPath == path else { return }
+                    self.versions = []
+                    self.versionSel = nil
+                    self.versionDiff = []
+                    self.versionsLoading = false
+                    self.versionsError = "History needs a connection to your server. Your notes keep working offline."
+                }
+            }
+        }
+    }
+
+    func selectVersion(_ id: Int) {
+        versionSel = id
+        restoreAskId = nil
+        versionDiff = []
+        guard let path = historyPath, let server = historyServer, !server.isEmpty,
+              let position = versions.firstIndex(where: { $0.id == id }) else { return }
+        let row = versions[position]
+        let previousRow = position + 1 < versions.count ? versions[position + 1] : nil
+        versionDiffLoading = true
+        diffTask?.cancel()
+        let client = HistoryClient(server: server)
+        diffTask = Task { [weak self] in
+            var current: String?
+            var before: String?
+            if let fetched = try? await client.content(hash: row.hash) {
+                current = fetched
+                if let previousRow, let earlier = try? await client.content(hash: previousRow.hash) {
+                    before = earlier
+                }
+            }
+            await MainActor.run {
+                guard let self, self.historyOpen, self.historyPath == path, self.versionSel == id else { return }
+                self.versionDiffLoading = false
+                guard let current else {
+                    self.versionDiff = []
+                    return
+                }
+                self.versionDiff = VersionHistory.diff(previous: before, current: current)
+            }
+        }
+    }
+
+    func askRestore(_ id: Int) {
+        restoreAskId = id
+    }
+
+    func cancelRestore() {
+        restoreAskId = nil
+    }
+
+    func restoreVersion(_ id: Int) {
+        guard let path = historyPath, let row = versions.first(where: { $0.id == id }) else { return }
+        guard let server = historyServer, !server.isEmpty else {
+            showToast("That version could not be loaded. Connect and try again.")
+            return
+        }
+        restoreAskId = nil
+        diffTask?.cancel()
+        let client = HistoryClient(server: server)
+        // The server's current head, so a local edit not yet in history is never overwritten silently.
+        let headHash = versions.first?.hash
+        Task { [weak self] in
+            let restored: String?
+            do {
+                restored = try await client.content(hash: row.hash)
+            } catch {
+                restored = nil
+            }
+            var serverHead: String?
+            if let restored, let headHash {
+                if headHash == row.hash {
+                    serverHead = restored
+                } else {
+                    serverHead = try? await client.content(hash: headHash)
+                }
+            }
+            await MainActor.run {
+                guard let self, self.historyOpen, self.historyPath == path else { return }
+                guard let restored else {
+                    self.showToast("That version could not be loaded. Connect and try again.")
+                    return
+                }
+                guard self.settleBeforeLeaving() else { return }
+                let writer = VaultWriter(root: self.reader.root)
+                var keptCopy = false
+                if let currentLocal = try? self.reader.readNote(path: path),
+                   NoteRestore.mustPreserveLocalCopy(
+                       currentLocal: currentLocal,
+                       serverHead: serverHead,
+                       restored: restored
+                   ) {
+                    // Today's words are not on the server yet: keep them beside the note as a conflict
+                    // copy (the same writer as D125's Keep both) before the restored bytes replace them.
+                    do {
+                        _ = try self.conflictCopy(path, content: currentLocal)
+                        keptCopy = true
+                    } catch {
+                        self.showToast("That version could not be restored.")
+                        return
+                    }
+                }
+                do {
+                    try writer.writeAtomic(path: path, content: restored)
+                } catch {
+                    self.showToast("That version could not be restored.")
+                    return
+                }
+                if self.selectedPath == path, self.dailyDate == nil {
+                    self.content = restored
+                    if self.editing {
+                        self.noteBase = restored
+                        self.draft = restored
+                        self.noteConflict = nil
+                        self.noteError = nil
+                        self.noteSave = .saved
+                    }
+                    self.refreshLinks()
+                }
+                self.reloadNotes()
+                self.showToast(
+                    keptCopy
+                        ? "Restored as a new version; your last words were kept as a copy."
+                        : "Restored as a new version"
+                )
+                self.loadHistory()
+            }
         }
     }
 
@@ -1128,9 +1643,35 @@ final class ReaderModel: ObservableObject {
                 }
                 return event
             }
+            if self.confirmingDelete {
+                if event.keyCode == 53 {
+                    self.cancelDelete()
+                    return nil
+                }
+                if event.keyCode == 36 || event.keyCode == 76 {
+                    self.deleteNote()
+                    return nil
+                }
+                return event
+            }
+            if self.renaming { return event }
             let blocked: NSEvent.ModifierFlags = [.command, .control, .option, .shift, .function]
             guard event.modifierFlags.intersection(blocked).isEmpty else { return event }
             guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return event }
+            if self.noteMenuOpen {
+                if event.keyCode == 53 {
+                    self.closeNoteMenu()
+                    return nil
+                }
+                self.closeNoteMenu()
+            }
+            if self.historyOpen {
+                if event.keyCode == 53 {
+                    self.closeHistory()
+                    return nil
+                }
+                return event
+            }
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "n":
                 self.openCapture()
@@ -1532,12 +2073,51 @@ struct ReaderView: View {
                     .frame(width: 360)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             }
+            if model.historyOpen, model.dailyDate == nil, model.selectedPath != nil {
+                Color.black.opacity(0.35)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.closeHistory() }
+                HistoryPanelView(model: model)
+                    .frame(width: 380)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            }
             if model.captureOpen {
                 Color.black.opacity(0.62)
                     .contentShape(Rectangle())
                     .onTapGesture { model.closeCapture() }
                 CaptureSheetView(model: model)
                     .padding(.top, 88)
+            }
+            if model.noteMenuOpen, model.dailyDate == nil, model.selectedPath != nil, !model.captureOpen {
+                Color.black.opacity(0.18)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.closeNoteMenu() }
+                NoteMenuPopover(model: model)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, 84)
+                    .padding(.trailing, 36)
+            }
+            if let title = model.deleteDialogTitle {
+                Color.black.opacity(0.62)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.cancelDelete() }
+                DeleteNoteDialog(
+                    title: title,
+                    onCancel: { model.cancelDelete() },
+                    onDelete: { model.deleteNote() }
+                )
+            }
+            if let notice = model.toast {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    UndoToastView(
+                        notice: notice,
+                        onUndo: { model.runToastUndo() },
+                        onDismiss: { model.dismissToast() }
+                    )
+                    .padding(.bottom, 26)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -1546,23 +2126,72 @@ struct ReaderView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(VaultReader.title(for: path))
-                        .font(.system(size: 22, weight: .semibold, design: .serif))
-                        .foregroundStyle(Color.inkText)
-                    Text(path)
+                    if model.renaming {
+                        RenameTitleField(
+                            text: Binding(
+                                get: { model.renameDraft },
+                                set: { model.renameDraft = $0 }
+                            ),
+                            onSubmit: { model.submitRename() },
+                            onCancel: { model.cancelRename() }
+                        )
+                        .frame(maxWidth: 480)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 36)
+                        .background(Color.inkSunk)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(Color.inkAccent, lineWidth: 1.5)
+                        )
+                        .accessibilityLabel("New title")
+                    } else {
+                        Text(VaultReader.title(for: path))
+                            .font(.system(size: 22, weight: .semibold, design: .serif))
+                            .foregroundStyle(Color.inkText)
+                    }
+                    Text(model.renaming ? model.renamePreviewPath : path)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Color.inkFaint)
                 }
                 Spacer(minLength: 8)
-                HStack(spacing: 10) {
-                    Text(model.noteSave.label)
+                if model.renaming {
+                    Text(model.renameError ?? "Enter renames · Esc cancels")
                         .font(.system(size: 11.5))
-                        .foregroundStyle(model.noteSave == .unsaved ? Color.inkAlert : Color.inkFaint)
-                    ModePill(editing: model.editing) { next in
-                        model.setEditing(next)
+                        .foregroundStyle(model.renameError != nil ? Color.inkAlert : Color.inkFaint)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 280, alignment: .trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 2)
+                } else {
+                    HStack(spacing: 10) {
+                        Text(model.noteSave.label)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(model.noteSave == .unsaved ? Color.inkAlert : Color.inkFaint)
+                        ModePill(editing: model.editing) { next in
+                            model.setEditing(next)
+                        }
+                        Button {
+                            model.toggleNoteMenu()
+                        } label: {
+                            Text("⋯")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.inkDim)
+                                .frame(width: 32, height: 32)
+                                .background(Color.inkSunk)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(Color.inkRule, lineWidth: 1)
+                                )
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Note menu")
+                        .accessibilityLabel("Note menu")
                     }
+                    .padding(.bottom, 2)
                 }
-                .padding(.bottom, 2)
             }
             .padding(.horizontal, 36)
             .padding(.top, 28)

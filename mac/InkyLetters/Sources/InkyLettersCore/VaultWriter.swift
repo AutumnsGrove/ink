@@ -90,6 +90,71 @@ public struct VaultWriter: Sendable {
         }
     }
 
+    /// Moves a note to another vault path (rename and slip box, D137): creates the destination folder,
+    /// refuses to overwrite an existing note (the same file under a case-only rename is allowed), and
+    /// fsyncs both folders so the move is durable.
+    public func move(from: String, to: String) throws {
+        try validate(from)
+        try validate(to)
+        if from == to { return }
+        let source = root.appendingPathComponent(from)
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            throw WriterError.io("the note is not there to move: \(from)")
+        }
+        let caseOnly = from.precomposedStringWithCanonicalMapping.lowercased()
+            == to.precomposedStringWithCanonicalMapping.lowercased()
+        try VaultWriter.moveFile(
+            from: source,
+            to: root.appendingPathComponent(to),
+            fromLabel: from,
+            toLabel: to,
+            caseOnly: caseOnly
+        )
+    }
+
+    /// The POSIX move both the vault and the app trash use: parent folders, no-clobber (`RENAME_EXCL`),
+    /// a plain rename for a case-only path change on a case-insensitive volume, and both folders fsynced.
+    static func moveFile(
+        from source: URL,
+        to destination: URL,
+        fromLabel: String,
+        toLabel: String,
+        caseOnly: Bool = false
+    ) throws {
+        let fileManager = FileManager.default
+        let parent = destination.deletingLastPathComponent()
+        if !fileManager.fileExists(atPath: parent.path) {
+            try fileManager.createDirectory(
+                at: parent,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o750]
+            )
+        }
+        if !caseOnly && fileManager.fileExists(atPath: destination.path) {
+            throw WriterError.exists(toLabel)
+        }
+        if caseOnly {
+            if rename(source.path, destination.path) != 0 {
+                throw WriterError.io("could not move \(fromLabel) to \(toLabel)")
+            }
+        } else if renameatx_np(AT_FDCWD, source.path, AT_FDCWD, destination.path, UInt32(RENAME_EXCL)) != 0 {
+            if errno == EEXIST { throw WriterError.exists(toLabel) }
+            throw WriterError.io("could not move \(fromLabel) to \(toLabel)")
+        }
+        fsyncDirectory(source.deletingLastPathComponent())
+        if parent.path != source.deletingLastPathComponent().path {
+            fsyncDirectory(parent)
+        }
+    }
+
+    private static func fsyncDirectory(_ url: URL) {
+        let fd = open(url.path, O_RDONLY)
+        if fd >= 0 {
+            _ = fsync(fd)
+            _ = close(fd)
+        }
+    }
+
     /// Appends a capture block to a note, creating it (and its folders) when it does not exist yet.
     /// Returns the full new content.
     @discardableResult

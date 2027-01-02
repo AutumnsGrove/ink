@@ -279,6 +279,24 @@ func (t *memTx) SaveFile(_ context.Context, f File) error {
 	return nil
 }
 
+// VersionKinds lists the stored version kinds for the file now at path, oldest first. Tests use it to
+// assert that a move kept a note's versions instead of tombstoning and recreating it.
+func (m *MemStore) VersionKinds(path string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	f, ok := m.data.files[path]
+	if !ok {
+		return nil
+	}
+	var kinds []string
+	for _, v := range m.data.versions {
+		if v.FileID == f.ID {
+			kinds = append(kinds, v.Kind)
+		}
+	}
+	return kinds
+}
+
 // AddVersion mirrors the store's D61 rule: a coalescable update by the same device inside five minutes of
 // the path's previous coalescable update replaces that row's hash/size/ts in place. Any other row — an
 // append, a create, a delete — closes the window and is never replaced.

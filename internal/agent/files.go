@@ -111,7 +111,7 @@ func (a *Agent) scanLocal() error {
 				// The file came back before the delete was sent: cancel the delete and compare to head.
 				a.removeOutboxAt(idx)
 				if tracked && fsState.HeadHash == lf.hash {
-					a.state.Files[p] = FileState{HeadHash: fsState.HeadHash, LocalHash: lf.hash}
+					a.state.Files[p] = FileState{HeadHash: fsState.HeadHash, LocalHash: lf.hash, HeadSeq: fsState.HeadSeq}
 					a.touch()
 					changed = true
 					continue
@@ -123,7 +123,7 @@ func (a *Agent) scanLocal() error {
 				}
 				a.state.Outbox[idx].Content = content
 				a.state.Outbox[idx].LocalHash = lf.hash
-				a.state.Files[p] = FileState{HeadHash: fsState.HeadHash, LocalHash: lf.hash}
+				a.state.Files[p] = FileState{HeadHash: fsState.HeadHash, LocalHash: lf.hash, HeadSeq: fsState.HeadSeq}
 				a.touch()
 				changed = true
 				continue
@@ -143,7 +143,7 @@ func (a *Agent) scanLocal() error {
 				Content:   content,
 				LocalHash: lf.hash,
 			})
-			a.state.Files[p] = FileState{HeadHash: fsState.HeadHash, LocalHash: lf.hash}
+			a.state.Files[p] = FileState{HeadHash: fsState.HeadHash, LocalHash: lf.hash, HeadSeq: fsState.HeadSeq}
 		} else {
 			a.state.Outbox = append(a.state.Outbox, PendingOp{
 				Kind:      sync.KindCreate,
@@ -193,7 +193,7 @@ func (a *Agent) scanLocal() error {
 					a.state.Outbox[idx].Content = ""
 					a.state.Outbox[idx].LocalHash = ""
 					a.state.Outbox[idx].BaseHash = fsState.HeadHash
-					a.state.Files[p] = FileState{HeadHash: fsState.HeadHash}
+					a.state.Files[p] = FileState{HeadHash: fsState.HeadHash, HeadSeq: fsState.HeadSeq}
 					a.touch()
 					changed = true
 				} else {
@@ -216,8 +216,13 @@ func (a *Agent) scanLocal() error {
 			Path:     p,
 			BaseHash: fsState.HeadHash,
 		})
-		a.state.Files[p] = FileState{HeadHash: fsState.HeadHash}
+		a.state.Files[p] = FileState{HeadHash: fsState.HeadHash, HeadSeq: fsState.HeadSeq}
 		a.touch()
+		changed = true
+	}
+	if applied, intentErr := a.applyMoveIntents(present); intentErr != nil {
+		return intentErr
+	} else if applied {
 		changed = true
 	}
 	if changed {
@@ -452,6 +457,10 @@ func (a *Agent) handleConflict(ctx context.Context, idx int, res sync.Result, re
 		return nil
 	}
 
+	if op.Kind == sync.KindMove {
+		return a.handleMoveConflict(ctx, op, res, serverContent, rep)
+	}
+
 	localWords := op.Content
 	if existing, exists, err := a.readNote(op.Path); err != nil {
 		return err
@@ -496,6 +505,76 @@ func (a *Agent) handleConflict(ctx context.Context, idx int, res sync.Result, re
 	return nil
 }
 
+// handleMoveConflict keeps every word when a queued move is refused by the server (stale, exists or
+// deleted): the server's copy stays or returns at the source, the local bytes stay at the destination as
+// a new note (a create that the server may in turn keep as a conflict copy), and a notice is recorded.
+func (a *Agent) handleMoveConflict(ctx context.Context, op PendingOp, res sync.Result, serverContent string, rep *Report) error {
+	sourceHead := res.HeadHash
+	sourceContent := serverContent
+	sourceAlive := !res.HeadDeleted
+	if res.Reason == "exists" && op.BaseHash != "" {
+		// An `exists` conflict names the destination (or a fold-colliding row) in its head fields, never
+		// the source: the source is still live at the base head this device queued the move from, so
+		// fetch that content instead of writing the destination's bytes over the source.
+		base, err := a.transport.Content(ctx, op.BaseHash)
+		if err != nil {
+			return err
+		}
+		sourceHead = op.BaseHash
+		sourceContent = base
+		sourceAlive = true
+	}
+	if i := a.outboxIndex(op.MutationID); i >= 0 {
+		a.removeOutboxAt(i)
+	}
+	to := op.ToPath
+	if to == "" {
+		to = res.ToPath
+	}
+	localContent, exists, err := a.readNote(to)
+	if err != nil {
+		return err
+	}
+	if sourceAlive {
+		if err := a.writeNote(op.Path, sourceContent); err != nil {
+			return err
+		}
+		keepSeq := int64(0)
+		if prev, tracked := a.state.Files[op.Path]; tracked && prev.HeadHash == sourceHead {
+			keepSeq = prev.HeadSeq
+		}
+		a.state.Files[op.Path] = FileState{HeadHash: sourceHead, LocalHash: sync.Hash(sourceContent), HeadSeq: keepSeq}
+	} else {
+		delete(a.state.Files, op.Path)
+	}
+	if exists {
+		if idx := a.pendingIndexForPath(to); idx >= 0 {
+			a.removeOutboxAt(idx)
+		}
+		localHash := sync.Hash(localContent)
+		a.state.Outbox = append(a.state.Outbox, PendingOp{
+			Kind:      sync.KindCreate,
+			Path:      to,
+			Content:   localContent,
+			LocalHash: localHash,
+		})
+		a.state.Files[to] = FileState{LocalHash: localHash}
+	}
+	message := "Moved locally but the note changed on the server: kept your copy"
+	if !sourceAlive {
+		message = "Moved locally but deleted on the server: kept your copy"
+	}
+	a.addConflict(ConflictNotice{
+		Path:    op.Path,
+		Kind:    op.Kind,
+		Reason:  res.Reason,
+		Message: message,
+		At:      a.now().UnixMilli(),
+	})
+	rep.Conflicts++
+	return nil
+}
+
 func (a *Agent) fetchBodies(ctx context.Context, hashes []string) (map[string]string, error) {
 	out := map[string]string{}
 	var valid []string
@@ -533,7 +612,7 @@ func (a *Agent) fetchBodies(ctx context.Context, hashes []string) (map[string]st
 	return out, nil
 }
 
-func (a *Agent) applyNoteBody(path, head, body string) error {
+func (a *Agent) applyNoteBody(path, head, body string, seq int64) error {
 	p := vault.Normalize(path)
 	if !strings.HasSuffix(p, ".md") || sync.PathProblem(p, true) != "" {
 		return nil
@@ -547,7 +626,7 @@ func (a *Agent) applyNoteBody(path, head, body string) error {
 	if exists {
 		diskHash := sync.Hash(existing)
 		if diskHash == h {
-			a.state.Files[p] = FileState{HeadHash: head, LocalHash: diskHash}
+			a.state.Files[p] = FileState{HeadHash: head, LocalHash: diskHash, HeadSeq: seq}
 			a.touch()
 			return nil
 		}
@@ -562,7 +641,7 @@ func (a *Agent) applyNoteBody(path, head, body string) error {
 	if err := a.writeNote(p, body); err != nil {
 		return err
 	}
-	a.state.Files[p] = FileState{HeadHash: head, LocalHash: h}
+	a.state.Files[p] = FileState{HeadHash: head, LocalHash: h, HeadSeq: seq}
 	a.touch()
 	return nil
 }
@@ -591,13 +670,31 @@ func (a *Agent) applyServerDelete(p, message string) error {
 	return nil
 }
 
-func (a *Agent) applyLogEntry(e sync.LogEntry, bodies map[string]string, busy map[string]bool) error {
+// applyLogEntry applies one pulled log entry. `latest` is false when a later entry in the same page
+// names the same path: intermediate heads are never written over local bytes, so a coalesced page (or a
+// move followed by its own self-link rewrite) lands on the final head only. A move's source deletion is
+// still applied even when the destination's body is superseded.
+// supersededByState reports whether this log entry is older than the server head this device already
+// applied or pushed for the path. A superseded head (for example a move's `rename` self-rewrite on an
+// earlier pull page than this device's own follow-up update) must never write over the local bytes.
+func (a *Agent) supersededByState(path string, seq int64) bool {
+	fsState, tracked := a.state.Files[path]
+	return tracked && fsState.HeadSeq > 0 && seq > 0 && seq < fsState.HeadSeq
+}
+
+func (a *Agent) applyLogEntry(e sync.LogEntry, latest bool, bodies map[string]string, busy map[string]bool) error {
 	if !noteLog(e) {
+		return nil
+	}
+	// This device's own ops are already applied locally and recorded in state; replaying a move's
+	// intermediate head over local bytes (a self-link rewrite or a tag edit) would lose them (D137).
+	// The page still counts these entries when it picks the newest entry per path.
+	if a.state.DeviceID != "" && e.Device == a.state.DeviceID {
 		return nil
 	}
 	switch e.Kind {
 	case sync.LogDelete:
-		if busy[e.Path] {
+		if busy[e.Path] || !latest || a.supersededByState(e.Path, e.Seq) {
 			return nil
 		}
 		if err := a.applyServerDelete(e.Path, "Remote delete raced with a local edit: kept your copy"); err != nil {
@@ -605,20 +702,20 @@ func (a *Agent) applyLogEntry(e sync.LogEntry, bodies map[string]string, busy ma
 		}
 	case sync.LogMove:
 		from := e.FromPath
-		if from == "" || !strings.HasSuffix(from, ".md") || busy[from] {
-			return nil
+		fromValid := from != "" && strings.HasSuffix(from, ".md")
+		if fromValid && !busy[from] {
+			if err := a.applyServerDelete(from, "Remote move raced with a local edit: kept your copy"); err != nil {
+				return err
+			}
 		}
-		if err := a.applyServerDelete(from, "Remote move raced with a local edit: kept your copy"); err != nil {
-			return err
-		}
-		if busy[e.Path] {
+		if !latest || !fromValid || busy[from] || busy[e.Path] || a.supersededByState(e.Path, e.Seq) {
 			return nil
 		}
 		if body, ok := bodies[e.HeadHash]; ok {
-			return a.applyNoteBody(e.Path, e.HeadHash, body)
+			return a.applyNoteBody(e.Path, e.HeadHash, body, e.Seq)
 		}
 		if fsState, ok := a.state.Files[e.Path]; ok && fsState.LocalHash == e.HeadHash {
-			a.state.Files[e.Path] = FileState{HeadHash: e.HeadHash, LocalHash: e.HeadHash}
+			a.state.Files[e.Path] = FileState{HeadHash: e.HeadHash, LocalHash: e.HeadHash, HeadSeq: e.Seq}
 			a.touch()
 			return nil
 		}
@@ -630,14 +727,14 @@ func (a *Agent) applyLogEntry(e sync.LogEntry, bodies map[string]string, busy ma
 			At:      a.now().UnixMilli(),
 		})
 	case sync.LogCreate, sync.LogUpdate, sync.LogRestore:
-		if busy[e.Path] || e.HeadHash == "" {
+		if !latest || busy[e.Path] || e.HeadHash == "" || a.supersededByState(e.Path, e.Seq) {
 			return nil
 		}
 		if body, ok := bodies[e.HeadHash]; ok {
-			return a.applyNoteBody(e.Path, e.HeadHash, body)
+			return a.applyNoteBody(e.Path, e.HeadHash, body, e.Seq)
 		}
 		if fsState, ok := a.state.Files[e.Path]; ok && fsState.LocalHash == e.HeadHash {
-			a.state.Files[e.Path] = FileState{HeadHash: e.HeadHash, LocalHash: e.HeadHash}
+			a.state.Files[e.Path] = FileState{HeadHash: e.HeadHash, LocalHash: e.HeadHash, HeadSeq: e.Seq}
 			a.touch()
 			return nil
 		}
@@ -670,10 +767,25 @@ func (a *Agent) pull(ctx context.Context, rep *Report) error {
 		if len(page.Ops) == 0 {
 			return nil
 		}
+		// Only the newest entry per path carries bytes worth writing: an intermediate head from a
+		// coalesced page or a move's own self-link rewrite is superseded, including by this device's
+		// own newer entry that pull skips.
+		newest := map[string]int{}
+		for i, e := range page.Ops {
+			if noteLog(e) {
+				newest[e.Path] = i
+			}
+		}
 		busy := a.busyPaths()
 		need := map[string]bool{}
-		for _, e := range page.Ops {
+		for i, e := range page.Ops {
 			if !noteLog(e) || e.Kind == sync.LogDelete || e.HeadHash == "" {
+				continue
+			}
+			if a.state.DeviceID != "" && e.Device == a.state.DeviceID {
+				continue
+			}
+			if newest[e.Path] != i || a.supersededByState(e.Path, e.Seq) {
 				continue
 			}
 			if e.Kind == sync.LogMove && (e.FromPath == "" || busy[e.FromPath]) {
@@ -682,8 +794,6 @@ func (a *Agent) pull(ctx context.Context, rep *Report) error {
 			if busy[e.Path] {
 				continue
 			}
-			// Fetch every head in the page: an earlier entry can move the path away from a hash the
-			// state had when the page was planned, and a later entry can bring it back.
 			need[e.HeadHash] = true
 		}
 		bodies, err := a.fetchBodies(ctx, sortedKeys(need))
@@ -696,8 +806,8 @@ func (a *Agent) pull(ctx context.Context, rep *Report) error {
 			s.Downloading = n
 			s.Message = fmt.Sprintf("Downloading %d %s", n, plural(n, "change"))
 		})
-		for _, e := range page.Ops {
-			if err := a.applyLogEntry(e, bodies, busy); err != nil {
+		for i, e := range page.Ops {
+			if err := a.applyLogEntry(e, newest[e.Path] == i, bodies, busy); err != nil {
 				return err
 			}
 		}
@@ -775,7 +885,7 @@ func (a *Agent) bootstrap(ctx context.Context, rep *Report) error {
 			}
 			rep.Conflicts++
 		}
-		a.state.Files[p] = FileState{HeadHash: f.HeadHash, LocalHash: f.HeadHash}
+		a.state.Files[p] = FileState{HeadHash: f.HeadHash, LocalHash: f.HeadHash, HeadSeq: snap.HeadSeq}
 		a.touch()
 	}
 	a.state.Epoch = snap.Epoch

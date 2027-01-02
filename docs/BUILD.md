@@ -979,16 +979,18 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   rows create), and the `[[` link picker overlay in the editor; `VaultLinks` parsing and resolution mirror
   the Go vault and pass the shared conformance fixture's `parse` and `resolve` cases in Swift tests;
   `test.sh` passes 89 tests in 17 suites.
-- **Designed 2027-01-01 (note menu, slip box and history, D137, not built)**: `mockups/desktop-note-menu.html`
+- **Landed 2027-01-02 (note menu, slip box and history, D137, D138)**: `mockups/desktop-note-menu.html`
   records the picked frames — the `⋯` button right of the mode pill opening Rename, Send to slip box
   (hidden when the note carries `fleeting`), History and Delete note; rename in place with the path line
-  previewing the new file and links rewritten by the D89–D91 move rules (shared conformance cases); send
-  to slip box adding `fleeting` with the smallest frontmatter byte edit and moving to `Inbox/<Title>.md`;
-  Delete moving the file to the app's own trash outside the vault with an Undo toast; a slide-over
-  History panel reading the server's versions and contents with the web's labels, 3-line-context line
-  diff, head-version rule and restore-as-new-version; and the move-intent contract from the desktop to
-  the Go agent (`moves/` in the agent directory) so a local rename or slip-box move reaches the server
-  as `note.move` instead of delete + create.
+  previewing the new file and links rewritten by the D89–D91 move rules (`LinkRewrite`, pinned to the
+  shared conformance fixture's new `rewrite` cases); send to slip box adding `fleeting` with the web's
+  frontmatter byte edit (`FrontmatterEdit`) and moving to `Inbox/<Title>.md`; Delete moving the file to
+  the app's own trash (`AppTrash`) outside the vault with an Undo toast; a slide-over History panel
+  (`HistoryPanelView`) reading the server's versions and contents with the web's labels,
+  3-line-context Myers line diff, head-version rule and restore-as-new-version; and the move-intent
+  contract (`MoveIntents`, `internal/agent/moves.go`) so a local rename or slip-box move reaches the
+  server as one `note.move` instead of delete + create. Swift: 146 tests in 31 suites; Go agent tests
+  cover intents, pending updates, chains and conflicts.
 - **Desktop design (D109)**: `docs/DESKTOP.md` is the design brief — Mac split-view shell, web tokens and
   type, Recents/Folders/Tags sidebar, SwiftUI editor first, parity map and milestones (M1 shell parity
   next, then editing, navigation, sync ownership).

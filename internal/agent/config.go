@@ -91,6 +91,10 @@ func (c Config) PollInterval() time.Duration {
 type FileState struct {
 	HeadHash  string `json:"head_hash,omitempty"`
 	LocalHash string `json:"local_hash,omitempty"`
+	// HeadSeq is the log seq of the server head this device last applied or pushed for the path. Pull
+	// skips any log entry older than it (e.g. a move's `rename` self-rewrite on an earlier page than
+	// this device's own follow-up update), so a superseded head never overwrites local bytes (D139).
+	HeadSeq int64 `json:"head_seq,omitempty"`
 }
 
 // PendingOp is one outbox entry. MutationID is 0 until the entry is about to be sent; it is never
@@ -99,6 +103,7 @@ type PendingOp struct {
 	MutationID int64  `json:"mutation_id,omitempty"`
 	Kind       string `json:"kind"`
 	Path       string `json:"path"`
+	ToPath     string `json:"to_path,omitempty"`
 	BaseHash   string `json:"base_hash,omitempty"`
 	Content    string `json:"content,omitempty"`
 	LocalHash  string `json:"local_hash,omitempty"`
