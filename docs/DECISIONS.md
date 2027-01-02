@@ -2934,3 +2934,27 @@ build, plus the Go agent change a local move needs.
   diff/labels/dates); Go agent tests cover the move with intent, the self-rewrite follow-up, unassigned
   and assigned pending updates, waiting/stale intents, a never-synced intent, chained intents and a
   conflicted move; `make check` green; `mac/InkyLetters/build.sh` builds the bundle.
+
+## D139 — M3c review fixes: transactional rename, safe restore, coalesced pull, exists-conflict source
+
+Settled 2027-01-02 from pi-review on PR #89 (four blocking findings, each with a regression test).
+
+- **Rename is transactional:** `NoteRename.apply` moves the file first, then writes the moved note's own
+  rewrite and the other notes' rewrites; on any failure it rolls back what it wrote and moves the file back
+  (and the model removes the intent), so links never point at a path that does not exist.
+- **Restore keeps unsent words:** before writing a restored version, `restoreVersion` compares the local
+  bytes with the server's current head and the restored bytes (`NoteRestore.mustPreserveLocalCopy`); when
+  today's bytes are not in history yet they are written beside the note as a conflict copy (D125's writer)
+  first, and the toast says so. Nothing is overwritten without a copy.
+- **Pull applies only the newest entry per path:** `pull` computes the newest log entry per path across the
+  whole page (including this device's own entries, which it still skips); older entries never write bytes.
+  A move's source deletion still runs even when its destination body is superseded. This stops a server
+  `rename` self-rewrite from overwriting a local slip-box tag or edit before this device's own follow-up
+  update is skipped, and keeps a normal remote move + update page landing on the final head.
+- **An `exists` move conflict restores the source from its base:** `applyMove` reports the destination's
+  head for `exists`, so the agent fetches `op.BaseHash` (the source's own head) instead of writing the
+  destination's bytes to the source, then keeps the local words as a create at `to` (which the server
+  turns into a conflict copy if the destination is live there too).
+- **Tests:** Swift `test.sh` passes 146 tests in 31 suites (new rename apply/rollback and restore-copy
+  cases); Go agent tests add a move with self-rewrite and tag edit (server rename entry + follow-up),
+  an existing-destination move conflict, and a remote move + update in one page.

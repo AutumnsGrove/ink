@@ -222,7 +222,7 @@ The second M3 slice is links and backlinks, mockup-approved in `mockups/desktop-
 
 The third M3 slice is the note menu at full web parity, mockup-approved in `mockups/desktop-note-menu.html`
 and built (D138): `NoteMenuViews.swift` (menu, rename field, delete dialog, toast, History slide-over) and
-the core rules in `InkyLettersCore` below. `test.sh` passes 143 tests in 29 suites; the Go agent change
+the core rules in `InkyLettersCore` below. `test.sh` passes 146 tests in 31 suites; the Go agent change
 that makes local moves reach the server as `note.move` lives in `internal/agent/moves.go`.
 
 - **The menu:** an ellipsis button at the right of the note header, after the `Reading | Editing` pill,

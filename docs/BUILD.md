@@ -989,7 +989,7 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   (`HistoryPanelView`) reading the server's versions and contents with the web's labels,
   3-line-context Myers line diff, head-version rule and restore-as-new-version; and the move-intent
   contract (`MoveIntents`, `internal/agent/moves.go`) so a local rename or slip-box move reaches the
-  server as one `note.move` instead of delete + create. Swift: 143 tests in 29 suites; Go agent tests
+  server as one `note.move` instead of delete + create. Swift: 146 tests in 31 suites; Go agent tests
   cover intents, pending updates, chains and conflicts.
 - **Desktop design (D109)**: `docs/DESKTOP.md` is the design brief — Mac split-view shell, web tokens and
   type, Recents/Folders/Tags sidebar, SwiftUI editor first, parity map and milestones (M1 shell parity
