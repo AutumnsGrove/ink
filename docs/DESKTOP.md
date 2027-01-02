@@ -230,13 +230,33 @@ not built yet.
 - **Rename in place:** the title in the header becomes the field, the path line below previews the new
   file; Enter renames, Escape cancels. It keeps the web's D72 rules (`renameTarget`: folder kept, trimmed,
   `.md` dropped, NFC, empty/dotted/slash/control/over-long refused, a fold-equal live note in the folder
-  refused) and moves the file on disk. Incoming basename `[[wikilinks]]` in other notes are rewritten
-  with a byte-preserving Swift port of the D70/D72/D73 rules, held to shared conformance cases; a clash
-  says `A note called <Title> already exists in this folder.`
+  refused) and moves the file on disk. Links that resolved to the old path are rewritten with a
+  byte-preserving Swift port of the server's move rewriting (`RewriteMovedLinksFrom`, D89–D91: basename
+  and path wikilinks, embeds, internal markdown links, and the moved note's own self-links), held to
+  shared conformance cases; a clash says `A note called <Title> already exists in this folder.`
 - **Send to slip box:** web parity (D75): the smallest frontmatter byte edit that adds `fleeting` to
   `tags`, then the move to `Inbox/<Title>.md` when it is not there already; a name already taken in
   Inbox refuses with a toast; the note stays open under its new path and a toast says `Sent to the slip
   box`. The slip box screen itself is a later slice.
+- **Local moves reach the server as moves (the Go agent change):** a file rename on disk is not a server
+  `note.move` on its own — the agent's folder scan only sees a vanished path and an appeared one and
+  would queue delete + create, losing the note's history and turning a racing edit into a delete/create
+  conflict. So the desktop hands the move to the agent: before moving a file it writes one intent file
+  in the agent directory (`moves/<epochMillis>-<rand>.json`, `{"from": "...", "to": "..."}`, atomic
+  temp-file + rename; the folder honours `INK_AGENT_DIR`), and removes it if the move fails. The agent
+  (`internal/agent`) consumes intents during its scan, after reconciling the folder: it cancels the
+  pending delete for `from` and create for `to`, queues one `note.move` (base = the tracked head of
+  `from`, `to_path` set) at the end of the outbox so the desktop's rewritten notes and tag edits upload
+  first, moves the mirror state entry to `to`, and deletes the intent. Chained intents (`A` to `B` to
+  `C` before a scan) collapse to `A` to `C`; an intent for a note that was never synced (no base head)
+  is dropped and the create stands. A move's push result records the server's move head on `to`; when
+  the local bytes still differ from it (a self-link rewrite or the `fleeting` tag), the agent queues
+  one follow-up update on `to` so nothing local is lost. Pull skips this device's own log entries (it
+  already applied them), so the move log never replays over local bytes. A move that conflicts (stale,
+  exists, deleted) keeps the local words: the server copy stays or returns at `from`, the local bytes
+  become a create at `to` (or a conflict copy from the server), and a conflict notice is recorded.
+  The desktop's local rewriters mean an offline rename or slip-box move is right at once; when the
+  server's move does its own rewrite first the bytes match and no second version appears.
 - **Delete:** confirms once in a dialog (`Delete <Title>?` — it moves to the app's trash on this Mac and
   can be undone right after), then moves the file out of the vault into the app's own trash folder
   outside it (`~/Library/Application Support/place.grove.inky-letters/Trash/<path>`); the agent sees the
@@ -245,13 +265,18 @@ not built yet.
 - **Toast:** the web's inverted ink pill at the bottom centre of the window with the accent Undo; it
   stays until the next notice or action (web parity), not on a timer.
 - **History:** a slide-over from the right, the same shape as the Links panel (one slide-over at a
-  time). Versions newest first with the web's time, kind and device labels; the selected version's line
-  diff against the one before it (3-line context, `+2 -1 lines` summary); Restore arms the accent confirm
-  banner (`This writes a new version on top of today. Nothing is removed from history.`). Restore writes
-  the chosen bytes to the file through the same atomic writer, so the agent pushes it as an ordinary
-  version on top. Versions and contents come from the server named in the agent's `status.json`
-  (`GET /api/versions/{path}`, `GET /api/contents/{hash}`) over the tailnet; offline the panel shows the
-  web's line (`History needs a connection to your server. Your notes keep working offline.`).
+  time). Versions newest first with the web's exact row labels: `formatWhen` times (`Today 09:41`,
+  `Yesterday 18:02`, `Dec 2`, adding the year when it is another year), `versionKindLabel` kinds
+  (`Created`, `Edited`, `Restored`, `Moved`, `Deleted`, `Captured`), and `deviceLabel` devices (this
+  device's name, `Another device`, `Changed on disk`, `Imported`, `Renamed links`, `Reindexed`). The
+  head version says `This is the current version.` with no Restore action; selecting an older version
+  shows its line diff against the one before it (3-line context, `+2 −1 lines` summary) and
+  `Restore this version`, which arms the accent confirm banner (`Restore <when>?` / `This writes a new
+  version on top of today. Nothing is removed from history.`). Restore writes the chosen bytes to the
+  file through the same atomic writer, so the agent pushes it as an ordinary version on top. Versions
+  and contents come from the server named in the agent's `status.json` (`GET /api/versions/{path}`,
+  `GET /api/contents/{hash}`) over the tailnet; offline the panel shows the web's line (`History needs
+  a connection to your server. Your notes keep working offline.`).
 
 ### Detail column (right)
 

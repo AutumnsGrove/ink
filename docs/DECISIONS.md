@@ -2827,13 +2827,27 @@ with synthetic notes (D31, D110). The third M3 slice is the desktop note menu at
 - **Rename in place:** the title in the header becomes the field, the path line previews the new file,
   Enter renames, Escape cancels. It keeps the web's D72 rules (`renameTarget`: folder kept, trimmed,
   `.md` dropped, NFC, empty/dotted/slash/control/over-long refused, a fold-equal live note in the folder
-  refused) and moves the file on disk. Incoming basename `[[wikilinks]]` in other notes are rewritten
-  with a byte-preserving Swift port of the D70/D72/D73 rules, held to shared conformance cases; a clash
-  refuses with `A note called <Title> already exists in this folder.`
+  refused) and moves the file on disk. Links that resolved to the old path are rewritten with a
+  byte-preserving Swift port of the server's move rewriting (`RewriteMovedLinksFrom`, D89–D91, including
+  self-links), held to shared conformance cases; a clash refuses with `A note called <Title> already
+  exists in this folder.`
 - **Send to slip box:** web parity (D75): the smallest frontmatter byte edit that adds `fleeting` to
   `tags`, then the move to `Inbox/<Title>.md` when it is not there already; an existing name in Inbox
   refuses with a toast; the note stays open under its new path and a toast says `Sent to the slip box`.
   The slip box screen itself is a later slice.
+- **Local moves reach the server as moves:** the agent does not detect a local rename by itself (its scan
+  queues delete + create), so the desktop hands it a move intent. Before moving a file the app writes
+  `moves/<epochMillis>-<rand>.json` (`{"from", "to"}`) in the agent directory (`INK_AGENT_DIR`), and
+  removes it if the move fails. The Go agent (`internal/agent`) consumes intents during its scan:
+  cancels the pending delete for `from` and create for `to`, queues one `note.move` (base = tracked head
+  of `from`, `to_path` set) after the rest of the outbox so rewritten notes and tag edits upload first,
+  moves the mirror state entry to `to`, and deletes the intent. Chained intents collapse (`A`→`B`→`C`
+  before a scan becomes `A`→`C`); an intent for a never-synced note is dropped and the create stands.
+  The move result records the server's head on `to`; if the local bytes still differ (a self-link
+  rewrite or the `fleeting` tag) the agent queues one follow-up update on `to`. Pull skips this device's
+  own log entries so a move never replays over local bytes. A conflicting move keeps the local words
+  (server copy at/from the source, local bytes as a create at `to` or a server conflict copy) and
+  records a notice.
 - **Delete:** confirms once in a dialog (`Delete <Title>?` — it moves to the app's trash on this Mac and
   can be undone right after), then moves the file out of the vault into the app's own trash folder
   outside it (`~/Library/Application Support/place.grove.inky-letters/Trash/<path>`); the agent sees the
@@ -2842,12 +2856,18 @@ with synthetic notes (D31, D110). The third M3 slice is the desktop note menu at
 - **Toast:** the web's inverted ink pill at the bottom centre of the window with the accent Undo; it
   stays until the next notice or action (web parity), not on a timer.
 - **History:** a slide-over panel from the right, the same shape as the Links panel (one slide-over at a
-  time). Versions newest first with the web's labels (`versionKindLabel`, `deviceLabel`, `formatWhen`);
-  the selected version's line diff against the one before it (3-line context, `+2 -1 lines` summary);
-  Restore arms the accent confirm banner (`This writes a new version on top of today. Nothing is removed
-  from history.`), then writes the chosen bytes to the file through the atomic writer so the agent
-  pushes it as an ordinary version on top. Versions and contents come from the server named in the
-  agent's `status.json` (`GET /api/versions/{path}`, `GET /api/contents/{hash}`) over the tailnet;
-  offline the panel shows the web's line (`History needs a connection to your server. Your notes keep
-  working offline.`).
-- **Status:** `mockups/desktop-note-menu.html` records the frames; not built yet.
+  time). Versions newest first with the web's exact labels: `formatWhen` times (`Today 09:41`,
+  `Yesterday 18:02`, `Dec 2`), `versionKindLabel` kinds (`Created`, `Edited`, `Restored`, `Moved`,
+  `Deleted`, `Captured`), `deviceLabel` devices (this device's name, `Another device`, `Changed on
+  disk`, `Imported`, `Renamed links`, `Reindexed`). The head version says `This is the current version.`
+  with no Restore action; an older selected version shows its line diff against the one before it
+  (3-line context, `+2 −1 lines` summary) and `Restore this version`, which arms the accent confirm
+  banner (`Restore <when>?` / `This writes a new version on top of today. Nothing is removed from
+  history.`), then writes the chosen bytes to the file through the atomic writer so the agent pushes it
+  as an ordinary version on top. Versions and contents come from the server named in the agent's
+  `status.json` (`GET /api/versions/{path}`, `GET /api/contents/{hash}`) over the tailnet; offline the
+  panel shows the web's line (`History needs a connection to your server. Your notes keep working
+  offline.`).
+- **Status:** `mockups/desktop-note-menu.html` records the frames; not built yet. Review of the first
+  draft (pi-review on #88) caught the label mismatch in the History frames and the local-move gap; both
+  are fixed here before the build.

@@ -427,7 +427,7 @@ A small tool does one thing, and then gets out of the way. I keep coming back to
 
 <!-- 6. History: slide-over panel -->
 <section class="variant">
-  <div class="variant-label"><b>6 · History — slide-over panel (picked)</b><span>the same slide-over from the right the Links panel uses. Versions newest first; the selected version's changes against the one before it; “Restore this version” arms the accent confirm banner. Reads <code>GET /api/versions</code> and <code>/api/contents</code> from the server the agent knows (status.json); offline it shows the web's own line.</span></div>
+  <div class="variant-label"><b>6 · History — slide-over panel (picked)</b><span>the same slide-over from the right the Links panel uses. Rows use the web's exact labels: <code>formatWhen</code> (<code>Today 09:41</code>, <code>Yesterday 18:02</code>, <code>Dec 2</code>), <code>versionKindLabel</code> (<code>Created</code>, <code>Edited</code>, <code>Restored</code>, <code>Moved</code>), <code>deviceLabel</code> (this device's name, <code>Another device</code>, or the reserved labels like <code>Renamed links</code>). The head version shows <code>This is the current version.</code> with no Restore; an older row shows <code>Restore this version</code>, which arms the accent confirm banner below. Reads <code>GET /api/versions</code> and <code>/api/contents</code> from the server the agent knows (status.json); offline it shows the web's own line.</span></div>
   <div class="frame">
     <div class="traffic"><i></i><i></i><i></i></div>
     <aside class="sidebar">
@@ -474,17 +474,17 @@ A small tool does one thing, and then gets out of the way. I keep coming back to
           <p class="hist-note">Every save is a version. Restoring writes a new version on top of today; nothing leaves history.</p>
           <div class="sect"><span>Versions (3)</span></div>
           <div class="vlist">
+            <div class="vrow">
+              <span class="pt"></span>
+              <span><span class="w">Today 09:41<span class="kd">Edited</span></span><br><span class="d">MacBook Air</span></span>
+            </div>
             <div class="vrow on">
               <span class="pt"></span>
-              <span><span class="w">2 hours ago<span class="kd">edit</span></span><br><span class="d">this MacBook</span></span>
+              <span><span class="w">Yesterday 18:02<span class="kd">Edited</span></span><br><span class="d">MacBook Air</span></span>
             </div>
             <div class="vrow">
               <span class="pt"></span>
-              <span><span class="w">yesterday<span class="kd">edit</span></span><br><span class="d">this MacBook</span></span>
-            </div>
-            <div class="vrow">
-              <span class="pt"></span>
-              <span><span class="w">2 days ago<span class="kd">create</span></span><br><span class="d">MacBook Air</span></span>
+              <span><span class="w">Dec 2<span class="kd">Created</span></span><br><span class="d">Another device</span></span>
             </div>
           </div>
           <div class="sect"><span>Changes in this version</span><span class="faint">+2 −1 lines</span></div>
@@ -496,7 +496,7 @@ A small tool does one thing, and then gets out of the way. I keep coming back to
           </div>
           <div class="restore-banner" role="status">
             <div>
-              <b>Restore 2 hours ago?</b>
+              <b>Restore Yesterday 18:02?</b>
               <span>This writes a new version on top of today. Nothing is removed from history.</span>
             </div>
             <div class="acts">
@@ -512,7 +512,7 @@ A small tool does one thing, and then gets out of the way. I keep coming back to
 
 <!-- 7. History: the web's own screen -->
 <section class="variant">
-  <div class="variant-label"><b>7 · History — full detail screen</b><span>the other option, not picked: the web's History view replaces the detail column, with a Back to note button at the top and the versions, diff and restore in the reading column.</span></div>
+  <div class="variant-label"><b>7 · History — full detail screen</b><span>the other option, not picked: the web's History view replaces the detail column, with a Back to note button at the top and the versions, diff and restore in the reading column. Same labels and head rule as frame 6.</span></div>
   <div class="frame">
     <div class="traffic"><i></i><i></i><i></i></div>
     <aside class="sidebar">
@@ -536,22 +536,22 @@ A small tool does one thing, and then gets out of the way. I keep coming back to
           <span class="back">‹ Back to note</span>
           <h1>History: On small tools</h1>
           <p class="hist-note">Every save is a version. Restoring writes a new version on top of today; nothing leaves history.</p>
-          <div class="sect"><span>Versions (4)</span></div>
+          <div class="sect"><span>Versions (3)</span></div>
           <div class="vlist">
             <div class="vrow">
               <span class="pt"></span>
-              <span><span class="w">2 hours ago<span class="kd">edit</span></span><br><span class="d">this MacBook</span></span>
+              <span><span class="w">Today 09:41<span class="kd">Edited</span></span><br><span class="d">MacBook Air</span></span>
             </div>
             <div class="vrow on">
               <span class="pt"></span>
-              <span><span class="w">yesterday<span class="kd">edit</span></span><br><span class="d">this MacBook</span></span>
+              <span><span class="w">Yesterday 18:02<span class="kd">Edited</span></span><br><span class="d">MacBook Air</span></span>
             </div>
             <div class="vrow">
               <span class="pt"></span>
-              <span><span class="w">2 days ago<span class="kd">create</span></span><br><span class="d">MacBook Air</span></span>
+              <span><span class="w">Dec 2<span class="kd">Created</span></span><br><span class="d">Another device</span></span>
             </div>
           </div>
-          <div class="sect"><span>Changes in this version</span><span class="faint">+1 −1 line</span></div>
+          <div class="sect"><span>Changes in this version</span><span class="faint">+1 −1 lines</span></div>
           <div class="diff">
             <div class="ll">A small tool does one thing, and then gets out of the way.</div>
             <div class="del">-I keep coming back to that with [[Reading list]].</div>
@@ -559,7 +559,7 @@ A small tool does one thing, and then gets out of the way. I keep coming back to
           </div>
           <div class="restore-banner" style="grid-template-columns:1fr auto; align-items:center;">
             <div>
-              <b>Restore yesterday?</b>
+              <b>Restore Yesterday 18:02?</b>
               <span>This writes a new version on top of today. Nothing is removed from history.</span>
             </div>
             <div class="acts">
