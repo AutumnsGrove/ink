@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inky Letters desktop — note menu mockups</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #15120f;
+    --raised: #1c1814;
+    --sunk: #100d0b;
+    --hover: #241e18;
+    --rule: #2c2620;
+    --rule-strong: #40362c;
+    --ink: #ece5da;
+    --ink-dim: #a99e8f;
+    --ink-faint: #8d8274;
+    --accent: #d9a066;
+    --accent-ink: #1b130b;
+    --accent-soft: rgba(217, 160, 102, 0.16);
+    --accent-line: rgba(217, 160, 102, 0.45);
+    --ok: #9bb88f;
+    --alert: #e08a74;
+    --alert-soft: rgba(224, 138, 116, 0.16);
+    --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-serif: ui-serif, Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 28px 70px; background: #0b0908; color: var(--ink); font: 14px/1.45 var(--font-ui); }
+  .page-head { max-width: 1120px; margin: 0 auto 22px; }
+  .page-head h1 { font: 600 20px/1.2 var(--font-serif); color: var(--accent); margin: 0 0 4px; }
+  .page-head p { margin: 0; color: var(--ink-dim); }
+  .variant { max-width: 1120px; margin: 0 auto 30px; }
+  .variant-label { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
+  .variant-label b { font: 600 14px var(--font-ui); color: var(--accent); }
+  .variant-label span { color: var(--ink-dim); font-size: 12.5px; }
+  .frame { position: relative; width: 1120px; height: 700px; display: grid; grid-template-columns: 260px 1fr; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 12px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+  .traffic { position: absolute; top: 15px; left: 16px; display: flex; gap: 8px; z-index: 5; }
+  .traffic i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .traffic i:nth-child(1) { background: #c97962; }
+  .traffic i:nth-child(2) { background: #cdab63; }
+  .traffic i:nth-child(3) { background: #8ea87a; }
+  .sidebar { background: var(--sunk); border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-width: 0; }
+  .side-head { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 78px; flex: none; }
+  .brand-name { font: 600 16px var(--font-serif); color: var(--accent); white-space: nowrap; }
+  .mark { width: 14px; height: 17px; }
+  .search-wrap { padding: 0 14px 10px; flex: none; }
+  .search { height: 32px; border-radius: 7px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink-faint); font: 13px var(--font-ui); display: flex; align-items: center; padding: 0 10px; gap: 7px; }
+  .tabs { display: flex; gap: 2px; padding: 0 10px 6px; flex: none; }
+  .tab { flex: 1; text-align: center; padding: 5px 0; border-radius: 6px; font-size: 12px; color: var(--ink-dim); }
+  .tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .list { padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 2px; flex: 1; overflow: hidden; }
+  .row { padding: 7px 9px; border-radius: 7px; display: flex; flex-direction: column; gap: 2px; }
+  .row.active { background: var(--accent-soft); }
+  .row .t { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.active .t { color: var(--accent); }
+  .row .s { font-size: 11px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-foot { border-top: 1px solid var(--rule); padding: 0 14px; height: 38px; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-dim); flex: none; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+  .faint { color: var(--ink-faint); }
+
+  .detail { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--bg); overflow: hidden; }
+  .note-head { display: flex; align-items: flex-end; gap: 14px; padding: 28px 36px 14px; border-bottom: 1px solid var(--rule); flex: none; }
+  .note-head .titles { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .note-head h1 { margin: 0; font: 600 22px var(--font-serif); color: var(--ink); }
+  .note-head .path { font: 11px var(--font-mono); color: var(--ink-faint); }
+  .note-head .controls { display: flex; align-items: center; gap: 10px; padding-bottom: 2px; }
+  .saveword { font-size: 11.5px; color: var(--ink-faint); white-space: nowrap; }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--sunk); border: 1px solid var(--rule); border-radius: 10px; }
+  .seg span { min-height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 8px; color: var(--ink-dim); font-size: 12.5px; }
+  .seg span.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .more { width: 32px; height: 32px; border: 1px solid var(--rule); border-radius: 8px; background: var(--sunk); color: var(--ink-dim); display: grid; place-items: center; font: 600 15px var(--font-ui); letter-spacing: 1px; line-height: 1; }
+
+  .scroll { flex: 1; overflow: hidden; }
+  .column { max-width: 744px; margin: 0 auto; padding: 28px 32px 40px; }
+  .prose { font: 17px/1.7 var(--font-serif); color: var(--ink); }
+  .prose p { margin: 0 0 16px; }
+  .wl { color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
+  .editor-prose { font: 17px/1.7 var(--font-serif); color: var(--ink); white-space: pre-wrap; }
+  .fm { font: 14px/1.55 var(--font-mono); color: var(--ink-dim); }
+
+  .links-foot { flex: none; border-top: 1px solid var(--rule); background: var(--raised); }
+  .foot-bar { display: flex; align-items: center; gap: 8px; padding: 6px 14px; min-height: 38px; }
+  .footbtn { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-dim); }
+  .footbtn b { color: var(--ink); font-weight: 500; }
+
+  /* The note menu popover, under the ⋯ button at the right of the header controls. */
+  .menu-scrim { position: absolute; inset: 0; z-index: 5; background: rgba(8,6,5,0.18); }
+  .note-menu { position: absolute; top: 84px; right: 36px; z-index: 6; width: 236px; background: var(--raised); border: 1px solid var(--rule-strong); border-radius: 12px; padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,0.55); display: grid; gap: 1px; }
+  .mi { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 7px; font-size: 13px; color: var(--ink); }
+  .mi svg { width: 15px; height: 15px; color: var(--ink-dim); flex: none; }
+  .mi.hover { background: var(--hover); }
+  .mi.danger { color: var(--alert); }
+  .mi.danger svg { color: var(--alert); }
+  .mi .kbd { margin-left: auto; font: 11px var(--font-mono); color: var(--ink-faint); }
+  .note-menu hr { border: 0; border-top: 1px solid var(--rule); margin: 5px 4px; }
+
+  /* Rename in place: the title in the header becomes a field with an accent ring. */
+  .rename-field { width: min(480px, 100%); min-height: 36px; display: flex; align-items: center; padding: 2px 10px; margin: -4px 0 -4px -10px; background: var(--sunk); border: 1.5px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 3px var(--accent-soft); font: 600 22px var(--font-serif); color: var(--ink); white-space: nowrap; }
+  .rename-caret { display: inline-block; width: 1.5px; height: 1.05em; background: var(--accent); margin-left: 2px; vertical-align: -0.12em; }
+  .rename-hint { font-size: 11.5px; color: var(--ink-faint); }
+
+  /* Delete confirmation dialog. */
+  .scrim { position: absolute; inset: 0; background: rgba(8,6,5,0.62); z-index: 6; }
+  .dialog { position: absolute; z-index: 7; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 380px; padding: 18px; background: var(--raised); border: 1px solid var(--rule-strong); border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,0.6); }
+  .dialog h2 { margin: 0 0 8px; font: 600 17px/1.3 var(--font-serif); color: var(--ink); }
+  .dialog p { margin: 0 0 16px; font-size: 13px; color: var(--ink-dim); line-height: 1.5; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .btn { min-height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 8px; font-size: 12.5px; border: 1px solid var(--rule-strong); background: var(--sunk); color: var(--ink-dim); }
+  .btn.danger { background: var(--alert); border-color: transparent; color: var(--sunk); font-weight: 600; }
+  .btn.accent { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+
+  /* Toast: bottom centre, inverted ink pill with the accent Undo, like the web. */
+  .toast { position: absolute; z-index: 8; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--ink); color: var(--bg); border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,0.5); font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .toast button { border: 0; background: none; color: var(--accent-ink); font: 600 13px var(--font-ui); padding: 2px 6px; min-height: 28px; }
+
+  /* History: shared version list, diff and restore pieces. */
+  .hist-note { margin: 0; font-size: 12.5px; color: var(--ink-dim); line-height: 1.5; }
+  .sect { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-faint); }
+  .sect .faint { text-transform: none; letter-spacing: 0; font-size: 11.5px; }
+  .vlist { display: grid; gap: 2px; }
+  .vrow { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 7px 9px; border: 0; border-radius: 7px; background: none; color: var(--ink); }
+  .vrow.on { background: var(--accent-soft); }
+  .vrow .pt { width: 6px; height: 6px; border-radius: 50%; background: var(--rule-strong); flex: none; margin-top: 5px; }
+  .vrow.on .pt { background: var(--accent); }
+  .vrow .w { font-size: 13px; font-weight: 500; }
+  .vrow.on .w { color: var(--accent); }
+  .vrow .kd { margin-left: 7px; font-size: 11px; font-weight: 400; color: var(--ink-faint); }
+  .vrow .d { font-size: 11px; color: var(--ink-faint); }
+  .diff { border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--sunk); font: 12.5px/1.55 var(--font-mono); }
+  .diff .ln { padding: 2px 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-dim); }
+  .diff .ll { padding: 2px 12px; white-space: pre-wrap; color: var(--ink-faint); }
+  .diff .add { padding: 2px 12px; white-space: pre-wrap; background: rgba(155, 184, 143, 0.13); color: var(--ok); }
+  .diff .del { padding: 2px 12px; white-space: pre-wrap; background: var(--alert-soft); color: var(--alert); }
+  .restore-banner { display: grid; gap: 8px; margin-top: 14px; padding: 11px 12px; background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 10px; }
+  .restore-banner b { font: 600 13px var(--font-ui); color: var(--ink); }
+  .restore-banner span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-dim); }
+  .restore-banner .acts { display: flex; gap: 8px; }
+  .restore-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* History variant A: slide-over panel from the right (like the Links panel). */
+  .sidepanel { position: absolute; top: 0; right: 0; bottom: 0; width: 380px; z-index: 6; background: var(--raised); border-left: 1px solid var(--rule-strong); box-shadow: -16px 0 44px rgba(0,0,0,0.45); display: flex; flex-direction: column; }
+  .panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--rule); flex: none; }
+  .panel-head h2 { margin: 0; flex: 1; font: 600 16px var(--font-serif); }
+  .panel-body { padding: 14px 14px 18px; overflow: hidden; flex: 1; }
+
+  /* History variant B: the web's own screen inside the detail column. */
+  .hist-page { padding: 24px 36px 40px; max-width: 760px; width: 100%; margin: 0 auto; overflow: hidden; }
+  .back { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--sunk); color: var(--ink-dim); font-size: 12.5px; margin-bottom: 14px; }
+  .hist-page h1 { margin: 0 0 6px; font: 600 22px var(--font-serif); color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>Inky Letters desktop — note menu mockup pass</h1>
+  <p>Synthetic notes only. Same C · Compact shell. Full web parity for the note menu: the ⋯ menu (Rename, Send to slip box, History, Delete note), rename in place, the delete dialog and Undo toast, and the History view with versions, line diff and restore. Pick the placement, rename style, delete/undo durability and History surface below.</p>
+</div>
+
+<!-- 1. The note menu -->
+<section class="variant">
+  <div class="variant-label"><b>1 · The note menu</b><span>the ⋯ button sits at the right of the note header, after the Reading | Editing pill; the menu opens under it. Same items as the web: Rename, Send to slip box (hidden when the note already carries the fleeting tag), History, then Delete note in alert.</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">On small tools</span><span class="s">Notes · just now</span></div>
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <h1>On small tools</h1>
+          <span class="path">Notes/On small tools.md</span>
+        </div>
+        <div class="controls">
+          <span class="saveword">Saved</span>
+          <div class="seg"><span class="on">Reading</span><span>Editing</span></div>
+          <div class="more">⋯</div>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="prose">
+            <p>A small tool does one thing, and then gets out of the way. I keep coming back to that with <span class="wl">Reading list</span>, and the best ones feel like a good pen: nothing to notice, everything to write with.</p>
+            <p>The longer version lives in <span class="wl">Morning pages</span>. There is an idea I have not written yet: <span class="wl">Quiet tools</span>.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="links-foot">
+        <div class="foot-bar">
+          <span class="footbtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg> <b>1</b> backlink</span>
+        </div>
+      </footer>
+      <div class="menu-scrim"></div>
+      <div class="note-menu" role="menu" aria-label="Note actions">
+        <div class="mi hover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+          <span>Rename</span>
+        </div>
+        <div class="mi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+          <span>Send to slip box</span>
+        </div>
+        <div class="mi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l3 2"/></svg>
+          <span>History</span>
+        </div>
+        <hr>
+        <div class="mi danger">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>Delete note</span>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- 2. Rename in place -->
+<section class="variant">
+  <div class="variant-label"><b>2 · Rename in place</b><span>the title in the note header becomes the field, with the path line below previewing the new file; Enter renames, Escape cancels. The rename moves the file in its folder and rewrites incoming basename [[links]] in other notes (D70–D73 rules). Clash: “A note called The quiet tools already exists in this folder.”</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">On small tools</span><span class="s">Notes · just now</span></div>
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <div class="rename-field">The quiet tools<span class="rename-caret"></span></div>
+          <span class="path">Notes/The quiet tools.md</span>
+        </div>
+        <div class="controls">
+          <span class="rename-hint">Enter renames · Esc cancels</span>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="prose">
+            <p>A small tool does one thing, and then gets out of the way. I keep coming back to that with <span class="wl">Reading list</span>, and the best ones feel like a good pen: nothing to notice, everything to write with.</p>
+            <p>The longer version lives in <span class="wl">Morning pages</span>. There is an idea I have not written yet: <span class="wl">Quiet tools</span>.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="links-foot">
+        <div class="foot-bar">
+          <span class="footbtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1 1"/></svg> <b>1</b> backlink</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+</section>
+
+<!-- 3. Delete confirmation -->
+<section class="variant">
+  <div class="variant-label"><b>3 · Delete confirmation</b><span>web parity: one confirmation, focused on Cancel; Delete note is the alert fill. The dialog says where the note goes so the words are never a surprise: this Mac's app trash, with Undo right after.</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">On small tools</span><span class="s">Notes · just now</span></div>
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <h1>On small tools</h1>
+          <span class="path">Notes/On small tools.md</span>
+        </div>
+        <div class="controls">
+          <span class="saveword">Saved</span>
+          <div class="seg"><span class="on">Reading</span><span>Editing</span></div>
+          <div class="more">⋯</div>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="prose">
+            <p>A small tool does one thing, and then gets out of the way. I keep coming back to that with <span class="wl">Reading list</span>, and the best ones feel like a good pen: nothing to notice, everything to write with.</p>
+          </div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <div class="dialog" role="dialog" aria-modal="true" aria-label="Delete note">
+        <h2>Delete On small tools?</h2>
+        <p>It moves to the app's trash on this Mac, and you can undo right after.</p>
+        <div class="dialog-actions">
+          <span class="btn">Cancel</span>
+          <span class="btn danger">Delete note</span>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- 4. Undo toast -->
+<section class="variant">
+  <div class="variant-label"><b>4 · After delete — the Undo toast</b><span>the note clears from the window and the sidebar; the toast sits at the bottom centre of the window with Undo. Undo puts the same bytes back at the same path (the file also sits in the app's trash outside the vault, so Undo works after a quit). Notice stays until the next notice or action.</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <h1>Morning pages</h1>
+          <span class="path">Journal/2026/Morning pages.md</span>
+        </div>
+        <div class="controls">
+          <span class="saveword">Saved</span>
+          <div class="seg"><span class="on">Reading</span><span>Editing</span></div>
+          <div class="more">⋯</div>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="prose">
+            <p>Three longhand pages before the day gets a vote. The first one empties; the second starts to look around; the third is where the real sentence usually waits.</p>
+            <p>Today it was about <span class="wl">On small tools</span> and why a pen never asks me to update it.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="links-foot">
+        <div class="foot-bar">
+          <span class="footbtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg> <b>0</b> backlinks</span>
+        </div>
+      </footer>
+      <div class="toast" role="status"><span>Deleted On small tools</span><button type="button">Undo</button></div>
+    </main>
+  </div>
+</section>
+
+<!-- 5. Send to slip box -->
+<section class="variant">
+  <div class="variant-label"><b>5 · Send to slip box</b><span>web parity (D75): adds <code>fleeting</code> to the note's frontmatter <code>tags</code> with the smallest byte edit, moves it to <code>Inbox/&lt;Title&gt;.md</code> (only if it is not there already), keeps the note open under its new path, and toasts “Sent to the slip box”. A name already taken in Inbox refuses with a toast. The menu hides this item once the note carries the tag. The slip box screen itself is a later slice.</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab">Recents</span><span class="tab">Folders</span><span class="tab active">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">On small tools</span><span class="s">Inbox · just now</span></div>
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <h1>On small tools</h1>
+          <span class="path">Inbox/On small tools.md</span>
+        </div>
+        <div class="controls">
+          <span class="saveword">Saved</span>
+          <div class="seg"><span>Reading</span><span class="on">Editing</span></div>
+          <div class="more">⋯</div>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="editor-prose"><span class="fm">---
+title: On small tools
+tags: [fleeting]
+---</span>
+
+A small tool does one thing, and then gets out of the way. I keep coming back to that with [[Reading list]], and the best ones feel like a good pen.</div>
+        </div>
+      </div>
+      <footer class="links-foot">
+        <div class="foot-bar">
+          <span class="footbtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg> <b>1</b> backlink</span>
+        </div>
+      </footer>
+      <div class="toast" role="status"><span>Sent to the slip box</span></div>
+    </main>
+  </div>
+</section>
+
+<!-- 6. History: slide-over panel -->
+<section class="variant">
+  <div class="variant-label"><b>6 · History — slide-over panel (picked)</b><span>the same slide-over from the right the Links panel uses. Versions newest first; the selected version's changes against the one before it; “Restore this version” arms the accent confirm banner. Reads <code>GET /api/versions</code> and <code>/api/contents</code> from the server the agent knows (status.json); offline it shows the web's own line.</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">On small tools</span><span class="s">Notes · just now</span></div>
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <header class="note-head">
+        <div class="titles">
+          <h1>On small tools</h1>
+          <span class="path">Notes/On small tools.md</span>
+        </div>
+        <div class="controls">
+          <span class="saveword">Saved</span>
+          <div class="seg"><span class="on">Reading</span><span>Editing</span></div>
+          <div class="more">⋯</div>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="column">
+          <div class="prose">
+            <p>A small tool does one thing, and then gets out of the way. I keep coming back to that with <span class="wl">Reading list</span>.</p>
+          </div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <aside class="sidepanel">
+        <header class="panel-head">
+          <h2>History</h2>
+          <span class="faint">×</span>
+        </header>
+        <div class="panel-body">
+          <p class="hist-note">Every save is a version. Restoring writes a new version on top of today; nothing leaves history.</p>
+          <div class="sect"><span>Versions (3)</span></div>
+          <div class="vlist">
+            <div class="vrow on">
+              <span class="pt"></span>
+              <span><span class="w">2 hours ago<span class="kd">edit</span></span><br><span class="d">this MacBook</span></span>
+            </div>
+            <div class="vrow">
+              <span class="pt"></span>
+              <span><span class="w">yesterday<span class="kd">edit</span></span><br><span class="d">this MacBook</span></span>
+            </div>
+            <div class="vrow">
+              <span class="pt"></span>
+              <span><span class="w">2 days ago<span class="kd">create</span></span><br><span class="d">MacBook Air</span></span>
+            </div>
+          </div>
+          <div class="sect"><span>Changes in this version</span><span class="faint">+2 −1 lines</span></div>
+          <div class="diff">
+            <div class="ll">A small tool does one thing, and then gets out of the way.</div>
+            <div class="del">-I keep coming back to that with [[Reading list]].</div>
+            <div class="add">+I keep coming back to that with [[Reading list]], and the best</div>
+            <div class="add">+ones feel like a good pen: nothing to notice, everything to write with.</div>
+          </div>
+          <div class="restore-banner" role="status">
+            <div>
+              <b>Restore 2 hours ago?</b>
+              <span>This writes a new version on top of today. Nothing is removed from history.</span>
+            </div>
+            <div class="acts">
+              <span class="btn accent">Restore</span>
+              <span class="btn">Cancel</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+</section>
+
+<!-- 7. History: the web's own screen -->
+<section class="variant">
+  <div class="variant-label"><b>7 · History — full detail screen</b><span>the other option, not picked: the web's History view replaces the detail column, with a Back to note button at the top and the versions, diff and restore in the reading column.</span></div>
+  <div class="frame">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="sidebar">
+      <div class="side-head">
+        <svg class="mark" viewBox="0 0 20 24" aria-hidden="true"><g transform="rotate(-5 10 12)"><rect x="2.4" y="1.1" width="15.2" height="21.8" rx="2.4" fill="none" stroke="#d9a066" stroke-width="1.7"/><path d="M11.2 1.1 H14 V6.4 L12.6 5.2 L11.2 6.4 Z" fill="#d9a066"/><circle cx="10" cy="8.5" r="2.3" fill="#d9a066"/><rect x="8.75" y="12.4" width="2.5" height="7.2" rx="1.25" fill="#d9a066"/></g></svg>
+        <span class="brand-name">Inky Letters</span>
+      </div>
+      <div class="search-wrap"><div class="search">⌕&nbsp; Search notes</div></div>
+      <div class="tabs"><span class="tab active">Recents</span><span class="tab">Folders</span><span class="tab">Tags</span></div>
+      <div class="list">
+        <div class="row active"><span class="t">On small tools</span><span class="s">Notes · just now</span></div>
+        <div class="row"><span class="t">Morning pages</span><span class="s">Journal/2026 · 2h ago</span></div>
+        <div class="row"><span class="t">Reading list</span><span class="s">Inbox · 3d ago</span></div>
+        <div class="row"><span class="t">Pocket notes</span><span class="s">Inbox · 1w ago</span></div>
+      </div>
+      <div class="side-foot"><span class="dot"></span>Synced</div>
+    </aside>
+    <main class="detail">
+      <div class="scroll">
+        <div class="hist-page">
+          <span class="back">‹ Back to note</span>
+          <h1>History: On small tools</h1>
+          <p class="hist-note">Every save is a version. Restoring writes a new version on top of today; nothing leaves history.</p>
+          <div class="sect"><span>Versions (4)</span></div>
+          <div class="vlist">
+            <div class="vrow">
+              <span class="pt"></span>
+              <span><span class="w">2 hours ago<span class="kd">edit</span></span><br><span class="d">this MacBook</span></span>
+            </div>
+            <div class="vrow on">
+              <span class="pt"></span>
+              <span><span class="w">yesterday<span class="kd">edit</span></span><br><span class="d">this MacBook</span></span>
+            </div>
+            <div class="vrow">
+              <span class="pt"></span>
+              <span><span class="w">2 days ago<span class="kd">create</span></span><br><span class="d">MacBook Air</span></span>
+            </div>
+          </div>
+          <div class="sect"><span>Changes in this version</span><span class="faint">+1 −1 line</span></div>
+          <div class="diff">
+            <div class="ll">A small tool does one thing, and then gets out of the way.</div>
+            <div class="del">-I keep coming back to that with [[Reading list]].</div>
+            <div class="add">+I keep coming back to that with [[Reading list]], and the best ones feel like a good pen.</div>
+          </div>
+          <div class="restore-banner" style="grid-template-columns:1fr auto; align-items:center;">
+            <div>
+              <b>Restore yesterday?</b>
+              <span>This writes a new version on top of today. Nothing is removed from history.</span>
+            </div>
+            <div class="acts">
+              <span class="btn accent">Restore</span>
+              <span class="btn">Cancel</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+</body>
+</html>

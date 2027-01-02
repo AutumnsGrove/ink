@@ -2814,3 +2814,40 @@ phone holds a few hundred bodies, not 1,271.
   and a progress bar when there is one; a row opens the note in the note reader; an empty shelf says
   what will fill it. A pressed kind that syncs away falls back to the whole list.
 - **Not in this slice:** the D29 Listen player and the "Reading" setting for where new highlights go.
+
+## D137 — The note menu mockup: ⋯ right of the pill, rename in place, an app trash, a History slide-over
+
+Settled 2027-01-01 (Q&A round 56) from `mockups/desktop-note-menu.html`, seven frames in the C shell
+with synthetic notes (D31, D110). The third M3 slice is the desktop note menu at full web parity
+(Rename, Send to slip box, History, Delete note); designed, not built yet.
+
+- **The menu:** an ellipsis button at the right of the note header, after the `Reading | Editing` pill,
+  opening a popover under it: Rename, Send to slip box (hidden when the note already carries the
+  `fleeting` tag), History, a hairline, then Delete note in alert.
+- **Rename in place:** the title in the header becomes the field, the path line previews the new file,
+  Enter renames, Escape cancels. It keeps the web's D72 rules (`renameTarget`: folder kept, trimmed,
+  `.md` dropped, NFC, empty/dotted/slash/control/over-long refused, a fold-equal live note in the folder
+  refused) and moves the file on disk. Incoming basename `[[wikilinks]]` in other notes are rewritten
+  with a byte-preserving Swift port of the D70/D72/D73 rules, held to shared conformance cases; a clash
+  refuses with `A note called <Title> already exists in this folder.`
+- **Send to slip box:** web parity (D75): the smallest frontmatter byte edit that adds `fleeting` to
+  `tags`, then the move to `Inbox/<Title>.md` when it is not there already; an existing name in Inbox
+  refuses with a toast; the note stays open under its new path and a toast says `Sent to the slip box`.
+  The slip box screen itself is a later slice.
+- **Delete:** confirms once in a dialog (`Delete <Title>?` — it moves to the app's trash on this Mac and
+  can be undone right after), then moves the file out of the vault into the app's own trash folder
+  outside it (`~/Library/Application Support/place.grove.inky-letters/Trash/<path>`); the agent sees the
+  file leave and pushes the delete, so the server keeps its own tombstone. Undo puts the same bytes back
+  at the same path, and the local trash survives a quit; a desktop Trash screen is a later slice.
+- **Toast:** the web's inverted ink pill at the bottom centre of the window with the accent Undo; it
+  stays until the next notice or action (web parity), not on a timer.
+- **History:** a slide-over panel from the right, the same shape as the Links panel (one slide-over at a
+  time). Versions newest first with the web's labels (`versionKindLabel`, `deviceLabel`, `formatWhen`);
+  the selected version's line diff against the one before it (3-line context, `+2 -1 lines` summary);
+  Restore arms the accent confirm banner (`This writes a new version on top of today. Nothing is removed
+  from history.`), then writes the chosen bytes to the file through the atomic writer so the agent
+  pushes it as an ordinary version on top. Versions and contents come from the server named in the
+  agent's `status.json` (`GET /api/versions/{path}`, `GET /api/contents/{hash}`) over the tailnet;
+  offline the panel shows the web's line (`History needs a connection to your server. Your notes keep
+  working offline.`).
+- **Status:** `mockups/desktop-note-menu.html` records the frames; not built yet.

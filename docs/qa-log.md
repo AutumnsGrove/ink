@@ -1121,3 +1121,25 @@ placeholder) after the Harbor library landed in the vault — 1,271 notes under 
   send it yet).
 
 → D135. Designed, not built yet.
+
+## Round 56 — 2027-01-01 — the desktop note menu mockup
+
+Asked before drawing, how to take the next desktop slice (the note menu):
+
+- **Scope:** "Note menu, full web parity" — the whole menu in one slice: Rename, Send to slip box,
+  History and Delete note, not just Rename + Delete.
+
+Then `mockups/desktop-note-menu.html` (seven frames in the C shell, synthetic notes) opened in her
+browser; asked via qna with the mockup open:
+
+- **Where the `⋯` sits:** "Right of the pill" — after the `Reading | Editing` pill at the right of the
+  note header, the menu opens under it.
+- **Rename:** "In place, in the header" — the title becomes the field and the path line previews the new
+  file; Enter renames, Esc cancels.
+- **Delete's bytes:** "App trash folder outside the vault" — the file moves into the app's own trash on
+  this Mac, so Undo restores it from there and it survives a quit.
+- **Undo toast:** "Until the next notice or action" — stays put like the web's, not a timer.
+- **History surface:** "Slide-over panel from the right" — the same shape as the Links panel, the note
+  stays visible behind it.
+
+→ D137. Designed, not built yet.

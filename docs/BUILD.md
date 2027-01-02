@@ -979,6 +979,13 @@ land in. "Done when" is the gate — a slice is not done because the code exists
   rows create), and the `[[` link picker overlay in the editor; `VaultLinks` parsing and resolution mirror
   the Go vault and pass the shared conformance fixture's `parse` and `resolve` cases in Swift tests;
   `test.sh` passes 89 tests in 17 suites.
+- **Designed 2027-01-01 (note menu, slip box and history, D137, not built)**: `mockups/desktop-note-menu.html`
+  records the picked frames — the `⋯` button right of the mode pill opening Rename, Send to slip box
+  (hidden when the note carries `fleeting`), History and Delete note; rename in place with the path line
+  previewing the new file and incoming basename links rewritten by the D70/D72/D73 rules; send to slip box
+  adding `fleeting` with the smallest frontmatter byte edit and moving to `Inbox/<Title>.md`; Delete
+  moving the file to the app's own trash outside the vault with an Undo toast; a slide-over History panel
+  reading the server's versions and contents with a 3-line-context line diff and restore-as-new-version.
 - **Desktop design (D109)**: `docs/DESKTOP.md` is the design brief — Mac split-view shell, web tokens and
   type, Recents/Folders/Tags sidebar, SwiftUI editor first, parity map and milestones (M1 shell parity
   next, then editing, navigation, sync ownership).
