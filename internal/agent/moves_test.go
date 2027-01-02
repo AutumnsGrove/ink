@@ -417,3 +417,159 @@ func TestMoveConflictKeepsTheLocalWordsAtTheDestination(t *testing.T) {
 		t.Fatalf("local file at B = %q", got)
 	}
 }
+
+func TestMoveWithTagEditSurvivesTheServersSelfRewriteOnPull(t *testing.T) {
+	ink := newTestInk(t, "epoch-one")
+	ink.push(t, sync.Op{Kind: sync.KindCreate, Path: "Notes/Old.md", Content: "Self [[Old]].\n"})
+	folder := filepath.Join(t.TempDir(), "InkVault")
+	dir := t.TempDir()
+	a, err := New(testConfig(ink.srv.URL, folder), dir)
+	if err != nil {
+		t.Fatalf("new agent: %v", err)
+	}
+	defer func() { _ = a.Close() }()
+	ctx := context.Background()
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
+	}
+
+	// A slip-box style move: the local bytes carry both the self-link rewrite and the new tag, so
+	// they differ from the server's move head and from the server's `rename` self-rewrite.
+	local := "---\ntags:\n  - fleeting\n---\n\nSelf [[New]].\n"
+	writeIntent(t, dir, "Notes/Old.md", "Notes/New.md", a.now())
+	moveFile(t, filepath.Join(folder, "Notes/Old.md"), filepath.Join(folder, "Notes/New.md"))
+	writeFile(t, filepath.Join(folder, "Notes/New.md"), local)
+
+	if _, moveErr := a.Sync(ctx); moveErr != nil {
+		t.Fatalf("sync move with tag: %v", moveErr)
+	}
+	if got, ok := ink.content(t, "Notes/New.md"); !ok || got != local {
+		t.Fatalf("server new note = %q, %v; want the local bytes", got, ok)
+	}
+	if got := readFile(t, filepath.Join(folder, "Notes/New.md")); got != local {
+		t.Fatalf("local note after pull = %q; the rename self-rewrite overwrote the tag", got)
+	}
+	if got := a.state.Files["Notes/New.md"].HeadHash; got != sync.Hash(local) {
+		t.Fatalf("tracked head = %q, want the follow-up update's head %q", got, sync.Hash(local))
+	}
+	kinds := ink.store.VersionKinds("Notes/New.md")
+	if len(kinds) < 3 || kinds[0] != sync.LogMove {
+		t.Fatalf("versions = %v, want move then the server self-rewrite then the local follow-up", kinds)
+	}
+
+	// Nothing left to push and the local file is untouched by another pass.
+	rep, err := a.Sync(ctx)
+	if err != nil {
+		t.Fatalf("second sync: %v", err)
+	}
+	if rep.Pushed != 0 || rep.Conflicts != 0 {
+		t.Fatalf("second sync pushed %d, conflicts %d", rep.Pushed, rep.Conflicts)
+	}
+	if got := readFile(t, filepath.Join(folder, "Notes/New.md")); got != local {
+		t.Fatalf("local note after second sync = %q", got)
+	}
+
+	// A later edit from another device still pulls down over the moved note.
+	ink.push(t, sync.Op{
+		Kind:     sync.KindUpdate,
+		Path:     "Notes/New.md",
+		BaseHash: sync.Hash(local),
+		Content:  "Their edit.\n",
+	})
+	if _, remoteErr := a.Sync(ctx); remoteErr != nil {
+		t.Fatalf("sync remote edit: %v", remoteErr)
+	}
+	if got := readFile(t, filepath.Join(folder, "Notes/New.md")); got != "Their edit.\n" {
+		t.Fatalf("remote edit after the move did not pull: %q", got)
+	}
+}
+
+func TestMoveConflictWithExistingDestinationRestoresTheSource(t *testing.T) {
+	ink := newTestInk(t, "epoch-one")
+	ink.push(t, sync.Op{Kind: sync.KindCreate, Path: "A.md", Content: "one\n"})
+	folder := filepath.Join(t.TempDir(), "InkVault")
+	dir := t.TempDir()
+	a, err := New(testConfig(ink.srv.URL, folder), dir)
+	if err != nil {
+		t.Fatalf("new agent: %v", err)
+	}
+	defer func() { _ = a.Close() }()
+	ctx := context.Background()
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
+	}
+	// Another device creates the destination before this one renames A onto it.
+	ink.push(t, sync.Op{Kind: sync.KindCreate, Path: "B.md", Content: "dest\n"})
+
+	writeIntent(t, dir, "A.md", "B.md", a.now())
+	moveFile(t, filepath.Join(folder, "A.md"), filepath.Join(folder, "B.md"))
+	rep, err := a.Sync(ctx)
+	if err != nil {
+		t.Fatalf("sync move onto existing destination: %v", err)
+	}
+	if rep.Conflicts == 0 {
+		t.Fatalf("expected conflict notices")
+	}
+	// The source comes back from its own base head, not from the destination's bytes.
+	if got := readFile(t, filepath.Join(folder, "A.md")); got != "one\n" {
+		t.Fatalf("local source after exists conflict = %q, want the source's own words", got)
+	}
+	if got, ok := ink.content(t, "A.md"); !ok || got != "one\n" {
+		t.Fatalf("server source = %q, %v", got, ok)
+	}
+	if got, ok := ink.content(t, "B.md"); !ok || got != "dest\n" {
+		t.Fatalf("server destination = %q, %v", got, ok)
+	}
+	if got := readFile(t, filepath.Join(folder, "B.md")); got != "dest\n" {
+		t.Fatalf("local destination after the create conflict = %q, want the server's destination", got)
+	}
+	if got := a.state.Files["A.md"].HeadHash; got != sync.Hash("one\n") {
+		t.Fatalf("tracked head of A = %q, want the source's base head", got)
+	}
+	// The local words survive beside the destination as a conflict copy.
+	entries, readErr := os.ReadDir(filepath.Join(folder))
+	if readErr != nil {
+		t.Fatalf("read folder: %v", readErr)
+	}
+	found := false
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "B (conflict ") && strings.HasSuffix(e.Name(), ".md") {
+			if readFile(t, filepath.Join(folder, e.Name())) == "one\n" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no conflict copy with the local words found in %v", entries)
+	}
+}
+
+func TestRemoteMoveThenUpdateInOnePageAppliesOnlyTheNewest(t *testing.T) {
+	ink := newTestInk(t, "epoch-one")
+	ink.push(t, sync.Op{Kind: sync.KindCreate, Path: "A.md", Content: "one\n"})
+	folder := filepath.Join(t.TempDir(), "InkVault")
+	dir := t.TempDir()
+	a, err := New(testConfig(ink.srv.URL, folder), dir)
+	if err != nil {
+		t.Fatalf("new agent: %v", err)
+	}
+	defer func() { _ = a.Close() }()
+	ctx := context.Background()
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
+	}
+	// Another device moves A to B, then edits B, before this agent's next pull.
+	ink.push(t,
+		sync.Op{Kind: sync.KindMove, Path: "A.md", ToPath: "B.md", BaseHash: sync.Hash("one\n")},
+		sync.Op{Kind: sync.KindUpdate, Path: "B.md", BaseHash: sync.Hash("one\n"), Content: "two\n"},
+	)
+	if _, pullErr := a.Sync(ctx); pullErr != nil {
+		t.Fatalf("sync pull: %v", pullErr)
+	}
+	if _, exists, noteErr := a.readNote("A.md"); noteErr != nil || exists {
+		t.Fatalf("source A still on disk: exists=%v err=%v", exists, noteErr)
+	}
+	if got := readFile(t, filepath.Join(folder, "B.md")); got != "two\n" {
+		t.Fatalf("destination B = %q, want the newest entry's body", got)
+	}
+}

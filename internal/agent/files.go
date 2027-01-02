@@ -458,7 +458,7 @@ func (a *Agent) handleConflict(ctx context.Context, idx int, res sync.Result, re
 	}
 
 	if op.Kind == sync.KindMove {
-		return a.handleMoveConflict(op, res, serverContent, rep)
+		return a.handleMoveConflict(ctx, op, res, serverContent, rep)
 	}
 
 	localWords := op.Content
@@ -508,7 +508,22 @@ func (a *Agent) handleConflict(ctx context.Context, idx int, res sync.Result, re
 // handleMoveConflict keeps every word when a queued move is refused by the server (stale, exists or
 // deleted): the server's copy stays or returns at the source, the local bytes stay at the destination as
 // a new note (a create that the server may in turn keep as a conflict copy), and a notice is recorded.
-func (a *Agent) handleMoveConflict(op PendingOp, res sync.Result, serverContent string, rep *Report) error {
+func (a *Agent) handleMoveConflict(ctx context.Context, op PendingOp, res sync.Result, serverContent string, rep *Report) error {
+	sourceHead := res.HeadHash
+	sourceContent := serverContent
+	sourceAlive := !res.HeadDeleted
+	if res.Reason == "exists" && op.BaseHash != "" {
+		// An `exists` conflict names the destination (or a fold-colliding row) in its head fields, never
+		// the source: the source is still live at the base head this device queued the move from, so
+		// fetch that content instead of writing the destination's bytes over the source.
+		base, err := a.transport.Content(ctx, op.BaseHash)
+		if err != nil {
+			return err
+		}
+		sourceHead = op.BaseHash
+		sourceContent = base
+		sourceAlive = true
+	}
 	if i := a.outboxIndex(op.MutationID); i >= 0 {
 		a.removeOutboxAt(i)
 	}
@@ -520,11 +535,11 @@ func (a *Agent) handleMoveConflict(op PendingOp, res sync.Result, serverContent 
 	if err != nil {
 		return err
 	}
-	if !res.HeadDeleted {
-		if err := a.writeNote(op.Path, serverContent); err != nil {
+	if sourceAlive {
+		if err := a.writeNote(op.Path, sourceContent); err != nil {
 			return err
 		}
-		a.state.Files[op.Path] = FileState{HeadHash: res.HeadHash, LocalHash: sync.Hash(serverContent)}
+		a.state.Files[op.Path] = FileState{HeadHash: sourceHead, LocalHash: sync.Hash(sourceContent)}
 	} else {
 		delete(a.state.Files, op.Path)
 	}
@@ -542,7 +557,7 @@ func (a *Agent) handleMoveConflict(op PendingOp, res sync.Result, serverContent 
 		a.state.Files[to] = FileState{LocalHash: localHash}
 	}
 	message := "Moved locally but the note changed on the server: kept your copy"
-	if res.HeadDeleted {
+	if !sourceAlive {
 		message = "Moved locally but deleted on the server: kept your copy"
 	}
 	a.addConflict(ConflictNotice{
@@ -651,18 +666,23 @@ func (a *Agent) applyServerDelete(p, message string) error {
 	return nil
 }
 
-func (a *Agent) applyLogEntry(e sync.LogEntry, bodies map[string]string, busy map[string]bool) error {
+// applyLogEntry applies one pulled log entry. `latest` is false when a later entry in the same page
+// names the same path: intermediate heads are never written over local bytes, so a coalesced page (or a
+// move followed by its own self-link rewrite) lands on the final head only. A move's source deletion is
+// still applied even when the destination's body is superseded.
+func (a *Agent) applyLogEntry(e sync.LogEntry, latest bool, bodies map[string]string, busy map[string]bool) error {
 	if !noteLog(e) {
 		return nil
 	}
 	// This device's own ops are already applied locally and recorded in state; replaying a move's
 	// intermediate head over local bytes (a self-link rewrite or a tag edit) would lose them (D137).
+	// The page still counts these entries when it picks the newest entry per path.
 	if a.state.DeviceID != "" && e.Device == a.state.DeviceID {
 		return nil
 	}
 	switch e.Kind {
 	case sync.LogDelete:
-		if busy[e.Path] {
+		if busy[e.Path] || !latest {
 			return nil
 		}
 		if err := a.applyServerDelete(e.Path, "Remote delete raced with a local edit: kept your copy"); err != nil {
@@ -670,13 +690,13 @@ func (a *Agent) applyLogEntry(e sync.LogEntry, bodies map[string]string, busy ma
 		}
 	case sync.LogMove:
 		from := e.FromPath
-		if from == "" || !strings.HasSuffix(from, ".md") || busy[from] {
-			return nil
+		fromValid := from != "" && strings.HasSuffix(from, ".md")
+		if fromValid && !busy[from] {
+			if err := a.applyServerDelete(from, "Remote move raced with a local edit: kept your copy"); err != nil {
+				return err
+			}
 		}
-		if err := a.applyServerDelete(from, "Remote move raced with a local edit: kept your copy"); err != nil {
-			return err
-		}
-		if busy[e.Path] {
+		if !latest || !fromValid || busy[from] || busy[e.Path] {
 			return nil
 		}
 		if body, ok := bodies[e.HeadHash]; ok {
@@ -695,7 +715,7 @@ func (a *Agent) applyLogEntry(e sync.LogEntry, bodies map[string]string, busy ma
 			At:      a.now().UnixMilli(),
 		})
 	case sync.LogCreate, sync.LogUpdate, sync.LogRestore:
-		if busy[e.Path] || e.HeadHash == "" {
+		if !latest || busy[e.Path] || e.HeadHash == "" {
 			return nil
 		}
 		if body, ok := bodies[e.HeadHash]; ok {
@@ -735,13 +755,25 @@ func (a *Agent) pull(ctx context.Context, rep *Report) error {
 		if len(page.Ops) == 0 {
 			return nil
 		}
+		// Only the newest entry per path carries bytes worth writing: an intermediate head from a
+		// coalesced page or a move's own self-link rewrite is superseded, including by this device's
+		// own newer entry that pull skips.
+		newest := map[string]int{}
+		for i, e := range page.Ops {
+			if noteLog(e) {
+				newest[e.Path] = i
+			}
+		}
 		busy := a.busyPaths()
 		need := map[string]bool{}
-		for _, e := range page.Ops {
+		for i, e := range page.Ops {
 			if !noteLog(e) || e.Kind == sync.LogDelete || e.HeadHash == "" {
 				continue
 			}
 			if a.state.DeviceID != "" && e.Device == a.state.DeviceID {
+				continue
+			}
+			if newest[e.Path] != i {
 				continue
 			}
 			if e.Kind == sync.LogMove && (e.FromPath == "" || busy[e.FromPath]) {
@@ -750,8 +782,6 @@ func (a *Agent) pull(ctx context.Context, rep *Report) error {
 			if busy[e.Path] {
 				continue
 			}
-			// Fetch every head in the page: an earlier entry can move the path away from a hash the
-			// state had when the page was planned, and a later entry can bring it back.
 			need[e.HeadHash] = true
 		}
 		bodies, err := a.fetchBodies(ctx, sortedKeys(need))
@@ -764,8 +794,8 @@ func (a *Agent) pull(ctx context.Context, rep *Report) error {
 			s.Downloading = n
 			s.Message = fmt.Sprintf("Downloading %d %s", n, plural(n, "change"))
 		})
-		for _, e := range page.Ops {
-			if err := a.applyLogEntry(e, bodies, busy); err != nil {
+		for i, e := range page.Ops {
+			if err := a.applyLogEntry(e, newest[e.Path] == i, bodies, busy); err != nil {
 				return err
 			}
 		}
