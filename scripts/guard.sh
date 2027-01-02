@@ -67,7 +67,9 @@ check_seeds() {
   while IFS= read -r target; do
     [ -n "$target" ] || continue
     local file pkg dir
-    file="$(git grep --untracked -lE "^func ${target}\(" -- '*_test.go' | head -1)"
+    # sed -n '1p' reads the whole list: `head -1` under pipefail can SIGPIPE (141) once a
+    # target is defined in more than one package, which made CI's guard job flaky.
+    file="$(git grep --untracked -lE "^func ${target}\(" -- '*_test.go' | sed -n '1p')"
     [ -n "$file" ] || { echo "guard: cannot find ${target}" >&2; missing=1; continue; }
     pkg="$(dirname "$file")"
     dir="$pkg/testdata/fuzz/$target"

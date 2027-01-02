@@ -2958,3 +2958,6 @@ Settled 2027-01-02 from pi-review on PR #89 (four blocking findings, each with a
 - **Tests:** Swift `test.sh` passes 146 tests in 31 suites (new rename apply/rollback and restore-copy
   cases); Go agent tests add a move with self-rewrite and tag edit (server rename entry + follow-up),
   an existing-destination move conflict, and a remote move + update in one page.
+- **Guard seeds lookup:** the `guard` CI job failed with 141 when `FuzzParse` matched two packages
+  (`internal/literature` and `internal/vault`): `scripts/guard.sh` used `git grep ... | head -1` under
+  `set -o pipefail`, and `head` closing early signalled SIGPIPE. The lookup now drains with `sed -n '1p'`.
