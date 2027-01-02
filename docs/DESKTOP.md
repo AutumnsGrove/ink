@@ -241,22 +241,29 @@ not built yet.
 - **Local moves reach the server as moves (the Go agent change):** a file rename on disk is not a server
   `note.move` on its own — the agent's folder scan only sees a vanished path and an appeared one and
   would queue delete + create, losing the note's history and turning a racing edit into a delete/create
-  conflict. So the desktop hands the move to the agent: before moving a file it writes one intent file
-  in the agent directory (`moves/<epochMillis>-<rand>.json`, `{"from": "...", "to": "..."}`, atomic
-  temp-file + rename; the folder honours `INK_AGENT_DIR`), and removes it if the move fails. The agent
-  (`internal/agent`) consumes intents during its scan, after reconciling the folder: it cancels the
-  pending delete for `from` and create for `to`, queues one `note.move` (base = the tracked head of
-  `from`, `to_path` set) at the end of the outbox so the desktop's rewritten notes and tag edits upload
-  first, moves the mirror state entry to `to`, and deletes the intent. Chained intents (`A` to `B` to
-  `C` before a scan) collapse to `A` to `C`; an intent for a note that was never synced (no base head)
-  is dropped and the create stands. A move's push result records the server's move head on `to`; when
-  the local bytes still differ from it (a self-link rewrite or the `fleeting` tag), the agent queues
-  one follow-up update on `to` so nothing local is lost. Pull skips this device's own log entries (it
-  already applied them), so the move log never replays over local bytes. A move that conflicts (stale,
-  exists, deleted) keeps the local words: the server copy stays or returns at `from`, the local bytes
-  become a create at `to` (or a conflict copy from the server), and a conflict notice is recorded.
-  The desktop's local rewriters mean an offline rename or slip-box move is right at once; when the
-  server's move does its own rewrite first the bytes match and no second version appears.
+  conflict. So the desktop hands the move to the agent: before moving a file it writes one intent file in
+  the agent directory (`moves/<epochMillis>-<rand>.json` with `{"from", "to", "at"}`, atomic temp-file +
+  rename; the folder honours `INK_AGENT_DIR`), and removes it if the move fails. The agent
+  (`internal/agent`) consumes intents during its scan only once the folder matches the intent (`from`
+  gone from disk, `to` present): it waits while `from` is still there and `to` is not, discards an intent
+  that has not matched after 30 seconds (a crashed move), and discards it as stale if `from` reappears
+  while `to` exists. When it matches, a pending unassigned update for `from` (an offline edit made before
+  the rename) is folded into the move and dropped; a pending update that already carries a mutation id
+  is left to push first and the intent waits for the next scan, so the move is queued on the
+  post-update head and no assigned op is ever removed (D57's contiguous ids hold). The agent then cancels
+  the scan's pending delete for `from` and create for `to`, queues one `note.move` (base = tracked head
+  of `from`, `to_path` set) at the end of the outbox so the other notes' rewritten-link updates upload
+  first, moves the mirror state entry to `to`, and deletes the intent. If the scan's create and delete
+  already carry mutation ids (an interrupted push), the intent is dropped and the pair finishes as delete
+  + create. Chained intents (`A` to `B` to `C` before a scan) collapse to `A` to `C`; an intent for a
+  note that was never synced (no base head) is dropped and the create stands. The moved note's own
+  self-link rewrite and the `fleeting` tag are local bytes at `to`: when they differ from the server's
+  move head, the agent queues one follow-up update on `to` after the move. Pull skips this device's own
+  log entries (it already applied them), so the move log never replays over local bytes. A move that
+  conflicts (stale, exists, deleted) keeps the local words: the server copy stays or returns at `from`,
+  the local bytes become a create at `to` (or a conflict copy from the server), and a conflict notice is
+  recorded. The desktop's local rewriters mean an offline rename or slip-box move is right at once; when
+  the server's move does its own rewrite first the bytes match and no second version appears.
 - **Delete:** confirms once in a dialog (`Delete <Title>?` — it moves to the app's trash on this Mac and
   can be undone right after), then moves the file out of the vault into the app's own trash folder
   outside it (`~/Library/Application Support/place.grove.inky-letters/Trash/<path>`); the agent sees the
