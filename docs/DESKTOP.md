@@ -248,9 +248,10 @@ not built yet.
   gone from disk, `to` present): it waits while `from` is still there and `to` is not, discards an intent
   that has not matched after 30 seconds (a crashed move), and discards it as stale if `from` reappears
   while `to` exists. When it matches, a pending unassigned update for `from` (an offline edit made before
-  the rename) is folded into the move and dropped; a pending update that already carries a mutation id
-  is left to push first and the intent waits for the next scan, so the move is queued on the
-  post-update head and no assigned op is ever removed (D57's contiguous ids hold). The agent then cancels
+  the rename) is dropped so the move can go: its words stay in the local bytes at `to` and upload in the
+  follow-up update after the move. A pending update that already carries a mutation id is left to push
+  first and the intent waits for the next scan, so the move is queued on the post-update head and no
+  assigned op is ever removed (D57's contiguous ids hold). The agent then cancels
   the scan's pending delete for `from` and create for `to`, queues one `note.move` (base = tracked head
   of `from`, `to_path` set) at the end of the outbox so the other notes' rewritten-link updates upload
   first, moves the mirror state entry to `to`, and deletes the intent. If the scan's create and delete
