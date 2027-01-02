@@ -2,6 +2,16 @@ import Foundation
 import Testing
 @testable import InkyLettersCore
 
+@Suite struct NoteRestoreTests {
+    @Test func keepsALocalCopyOnlyWhenTodayIsNotInHistory() {
+        #expect(NoteRestore.mustPreserveLocalCopy(currentLocal: "head\n", serverHead: "head\n", restored: "old\n") == false)
+        #expect(NoteRestore.mustPreserveLocalCopy(currentLocal: "old\n", serverHead: "head\n", restored: "old\n") == false)
+        #expect(NoteRestore.mustPreserveLocalCopy(currentLocal: "unsent\n", serverHead: "head\n", restored: "old\n") == true)
+        #expect(NoteRestore.mustPreserveLocalCopy(currentLocal: "unsent\n", serverHead: nil, restored: "old\n") == true)
+        #expect(NoteRestore.mustPreserveLocalCopy(currentLocal: "old\n", serverHead: nil, restored: "old\n") == false)
+    }
+}
+
 @Suite struct HistoryEndpointTests {
     @Test func escapesEachSegmentLikeEncodeURIComponent() {
         #expect(HistoryEndpoint.noteHref("Notes/On small tools.md") == "Notes/On%20small%20tools.md")

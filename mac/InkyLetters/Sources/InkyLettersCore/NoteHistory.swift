@@ -141,6 +141,23 @@ public struct HistoryClient: Sendable {
     }
 }
 
+/// The History restore rule (D138): restoring writes an old version over the note's current file, so
+/// today's bytes must be kept first when they are not already in the versions list (the web's outbox
+/// makes today's save a version before the restore lands; the desktop's agent may not have pushed yet).
+public enum NoteRestore {
+    /// True when the local bytes must be kept as a conflict copy before the restored version is written:
+    /// they differ from the restored bytes and cannot be shown to be the server's current head.
+    public static func mustPreserveLocalCopy(
+        currentLocal: String,
+        serverHead: String?,
+        restored: String
+    ) -> Bool {
+        if currentLocal == restored { return false }
+        if let serverHead, currentLocal == serverHead { return false }
+        return true
+    }
+}
+
 /// The History panel's pure rules, mirroring `web/src/lib/app/history.ts` (S8b, G3) and the diff in
 /// `web/src/lib/sync/merge3.ts`, so the desktop shows the same rows, labels and line diffs as the web.
 public enum VersionHistory {

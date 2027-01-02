@@ -877,13 +877,7 @@ final class ReaderModel: ObservableObject {
                 intentURL = nil
             }
             do {
-                for rewrite in plan.others {
-                    try writer.writeAtomic(path: rewrite.path, content: rewrite.content)
-                }
-                try writer.move(from: path, to: newPath)
-                if let selfContent = plan.selfContent {
-                    try writer.writeAtomic(path: newPath, content: selfContent)
-                }
+                try NoteRename.apply(plan, oldPath: path, newPath: newPath, writer: writer)
             } catch {
                 if let intentURL { MoveIntents.remove(intentURL) }
                 renameError = error.localizedDescription
@@ -1187,12 +1181,22 @@ final class ReaderModel: ObservableObject {
         restoreAskId = nil
         diffTask?.cancel()
         let client = HistoryClient(server: server)
+        // The server's current head, so a local edit not yet in history is never overwritten silently.
+        let headHash = versions.first?.hash
         Task { [weak self] in
             let restored: String?
             do {
                 restored = try await client.content(hash: row.hash)
             } catch {
                 restored = nil
+            }
+            var serverHead: String?
+            if let restored, let headHash {
+                if headHash == row.hash {
+                    serverHead = restored
+                } else {
+                    serverHead = try? await client.content(hash: headHash)
+                }
             }
             await MainActor.run {
                 guard let self, self.historyOpen, self.historyPath == path else { return }
@@ -1201,8 +1205,26 @@ final class ReaderModel: ObservableObject {
                     return
                 }
                 guard self.settleBeforeLeaving() else { return }
+                let writer = VaultWriter(root: self.reader.root)
+                var keptCopy = false
+                if let currentLocal = try? self.reader.readNote(path: path),
+                   NoteRestore.mustPreserveLocalCopy(
+                       currentLocal: currentLocal,
+                       serverHead: serverHead,
+                       restored: restored
+                   ) {
+                    // Today's words are not on the server yet: keep them beside the note as a conflict
+                    // copy (the same writer as D125's Keep both) before the restored bytes replace them.
+                    do {
+                        _ = try self.conflictCopy(path, content: currentLocal)
+                        keptCopy = true
+                    } catch {
+                        self.showToast("That version could not be restored.")
+                        return
+                    }
+                }
                 do {
-                    try VaultWriter(root: self.reader.root).writeAtomic(path: path, content: restored)
+                    try writer.writeAtomic(path: path, content: restored)
                 } catch {
                     self.showToast("That version could not be restored.")
                     return
@@ -1219,7 +1241,11 @@ final class ReaderModel: ObservableObject {
                     self.refreshLinks()
                 }
                 self.reloadNotes()
-                self.showToast("Restored as a new version")
+                self.showToast(
+                    keptCopy
+                        ? "Restored as a new version; your last words were kept as a copy."
+                        : "Restored as a new version"
+                )
                 self.loadHistory()
             }
         }

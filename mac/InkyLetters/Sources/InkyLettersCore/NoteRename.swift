@@ -125,6 +125,49 @@ public enum NoteRename {
         return Plan(others: others, selfContent: selfContent)
     }
 
+    /// Applies a planned rename to the vault: moves the file first, then writes the moved note's own
+    /// rewrite and the other notes' rewrites. On any failure it puts back what it changed (the rewritten
+    /// notes and the moved file) and rethrows, so links never point at a path that does not exist and a
+    /// failed rename leaves the vault as it was.
+    public static func apply(_ plan: Plan, oldPath: String, newPath: String, writer: VaultWriter) throws {
+        let reader = VaultReader(root: writer.root)
+        let originalSelf = try? reader.readNote(path: oldPath)
+        var originals: [String: String] = [:]
+        for rewrite in plan.others {
+            if let content = try? reader.readNote(path: rewrite.path) {
+                originals[rewrite.path] = content
+            }
+        }
+        var moved = false
+        var wroteSelf = false
+        var applied: [Rewrite] = []
+        do {
+            try writer.move(from: oldPath, to: newPath)
+            moved = true
+            if let selfContent = plan.selfContent {
+                try writer.writeAtomic(path: newPath, content: selfContent)
+                wroteSelf = true
+            }
+            for rewrite in plan.others {
+                try writer.writeAtomic(path: rewrite.path, content: rewrite.content)
+                applied.append(rewrite)
+            }
+        } catch {
+            for rewrite in applied.reversed() {
+                if let original = originals[rewrite.path] {
+                    try? writer.writeAtomic(path: rewrite.path, content: original)
+                }
+            }
+            if wroteSelf, let originalSelf {
+                try? writer.writeAtomic(path: newPath, content: originalSelf)
+            }
+            if moved {
+                try? writer.move(from: newPath, to: oldPath)
+            }
+            throw error
+        }
+    }
+
     /// True when the note carries a wikilink, embed or internal markdown link that resolves to `target`.
     private static func touches(
         _ content: String,

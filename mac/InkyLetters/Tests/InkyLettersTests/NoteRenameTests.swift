@@ -226,3 +226,64 @@ private func repoRoot() -> URL {
         #expect(NoteRecents.rename(list, from: "Notes/Old.md", to: "Notes/Old.md") == list)
     }
 }
+
+@Suite struct NoteRenameApplyTests {
+    private func makeVault() throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ink-rename-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    private func summary(_ path: String) -> NoteSummary {
+        NoteSummary(
+            path: path,
+            title: VaultReader.title(for: path),
+            folder: VaultReader.folder(for: path),
+            modifiedAt: .distantPast
+        )
+    }
+
+    @Test func movesTheFileThenRewritesTheLinks() throws {
+        let root = try makeVault()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let writer = VaultWriter(root: root)
+        try writer.create(path: "Notes/Old.md", content: "Self [[Old]].\n")
+        try writer.create(path: "Notes/A.md", content: "See [[Old]].\n")
+        let notes = [summary("Notes/A.md"), summary("Notes/Old.md")]
+        let plan = NoteRename.planRewrites(notes: notes, oldPath: "Notes/Old.md", newPath: "Notes/New.md") {
+            try? VaultReader(root: root).readNote(path: $0)
+        }
+        try NoteRename.apply(plan, oldPath: "Notes/Old.md", newPath: "Notes/New.md", writer: writer)
+        let reader = VaultReader(root: root)
+        #expect(try reader.readNote(path: "Notes/New.md") == "Self [[New]].\n")
+        #expect(try reader.readNote(path: "Notes/A.md") == "See [[New]].\n")
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Notes/Old.md").path))
+    }
+
+    @Test func rollsBackTheMoveAndRewritesWhenALaterWriteFails() throws {
+        let root = try makeVault()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let writer = VaultWriter(root: root)
+        try writer.create(path: "Notes/Old.md", content: "Self [[Old]].\n")
+        try writer.create(path: "Notes/A.md", content: "See [[Old]].\n")
+        // A directory where the second rewrite wants to write makes that write fail after the move and
+        // after the first note was already rewritten.
+        let blocked = root.appendingPathComponent("Notes/B.md", isDirectory: true)
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+        try "x".write(to: blocked.appendingPathComponent("inner"), atomically: true, encoding: .utf8)
+        let plan = NoteRename.Plan(
+            others: [
+                NoteRename.Rewrite(path: "Notes/A.md", content: "See [[New]].\n"),
+                NoteRename.Rewrite(path: "Notes/B.md", content: "See [[New]].\n"),
+            ],
+            selfContent: "Self [[New]].\n"
+        )
+        #expect(throws: (any Error).self) {
+            try NoteRename.apply(plan, oldPath: "Notes/Old.md", newPath: "Notes/New.md", writer: writer)
+        }
+        let reader = VaultReader(root: root)
+        #expect(try reader.readNote(path: "Notes/Old.md") == "Self [[Old]].\n")
+        #expect(try reader.readNote(path: "Notes/A.md") == "See [[Old]].\n")
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Notes/New.md").path))
+    }
+}
