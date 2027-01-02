@@ -67,8 +67,8 @@ func TestLocalRenameWithIntentSyncsAsAServerMove(t *testing.T) {
 	}
 	defer func() { _ = a.Close() }()
 	ctx := context.Background()
-	if _, err := a.Sync(ctx); err != nil {
-		t.Fatalf("first sync: %v", err)
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
 	}
 
 	// The desktop app: writes the intent first, rewrites the incoming link, moves the file.
@@ -119,16 +119,16 @@ func TestMoveWithSelfRewriteFollowsUpAfterTheMove(t *testing.T) {
 	}
 	defer func() { _ = a.Close() }()
 	ctx := context.Background()
-	if _, err := a.Sync(ctx); err != nil {
-		t.Fatalf("first sync: %v", err)
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
 	}
 
 	writeIntent(t, dir, "Notes/Old.md", "Notes/New.md", a.now())
 	writeFile(t, filepath.Join(folder, "Notes/Old.md"), "Self [[New]].\n")
 	moveFile(t, filepath.Join(folder, "Notes/Old.md"), filepath.Join(folder, "Notes/New.md"))
 
-	if _, err := a.Sync(ctx); err != nil {
-		t.Fatalf("sync move+rewrite: %v", err)
+	if _, moveErr := a.Sync(ctx); moveErr != nil {
+		t.Fatalf("sync move+rewrite: %v", moveErr)
 	}
 	if got, ok := ink.content(t, "Notes/New.md"); !ok || got != "Self [[New]].\n" {
 		t.Fatalf("server new note = %q, %v", got, ok)
@@ -142,9 +142,9 @@ func TestMoveWithSelfRewriteFollowsUpAfterTheMove(t *testing.T) {
 	}
 
 	// Nothing left to push on the next pass.
-	rep, err := a.Sync(ctx)
-	if err != nil {
-		t.Fatalf("second sync: %v", err)
+	rep, nextErr := a.Sync(ctx)
+	if nextErr != nil {
+		t.Fatalf("second sync: %v", nextErr)
 	}
 	if rep.Pushed != 0 || rep.Conflicts != 0 {
 		t.Fatalf("second sync pushed %d, conflicts %d; want 0, 0", rep.Pushed, rep.Conflicts)
@@ -162,22 +162,22 @@ func TestUnassignedPendingUpdateFoldsIntoTheMove(t *testing.T) {
 	}
 	defer func() { _ = a.Close() }()
 	ctx := context.Background()
-	if _, err := a.Sync(ctx); err != nil {
-		t.Fatalf("first sync: %v", err)
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
 	}
 
 	// Offline edit, scanned into the outbox as an unassigned update, then renamed before pushing.
 	writeFile(t, filepath.Join(folder, "A.md"), "two\n")
-	if err := a.scanLocal(); err != nil {
-		t.Fatalf("scan edit: %v", err)
+	if scanErr := a.scanLocal(); scanErr != nil {
+		t.Fatalf("scan edit: %v", scanErr)
 	}
 	if len(a.state.Outbox) != 1 || a.state.Outbox[0].Kind != sync.KindUpdate {
 		t.Fatalf("outbox after edit = %+v", a.state.Outbox)
 	}
 	writeIntent(t, dir, "A.md", "B.md", a.now())
 	moveFile(t, filepath.Join(folder, "A.md"), filepath.Join(folder, "B.md"))
-	if _, err := a.Sync(ctx); err != nil {
-		t.Fatalf("sync move: %v", err)
+	if _, moveErr := a.Sync(ctx); moveErr != nil {
+		t.Fatalf("sync move: %v", moveErr)
 	}
 	if _, ok := ink.content(t, "A.md"); ok {
 		t.Fatalf("old path still live")
@@ -202,26 +202,26 @@ func TestAssignedPendingUpdatePushesFirstThenTheMoveFollows(t *testing.T) {
 	}
 	defer func() { _ = a.Close() }()
 	ctx := context.Background()
-	if _, err := a.Sync(ctx); err != nil {
-		t.Fatalf("first sync: %v", err)
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
 	}
 
 	writeFile(t, filepath.Join(folder, "A.md"), "two\n")
-	if err := a.scanLocal(); err != nil {
-		t.Fatalf("scan edit: %v", err)
+	if scanErr := a.scanLocal(); scanErr != nil {
+		t.Fatalf("scan edit: %v", scanErr)
 	}
 	// Simulate a push that assigned a mutation id before being interrupted.
 	a.state.LastMutationID++
 	a.state.Outbox[0].MutationID = a.state.LastMutationID
-	if err := a.flush(); err != nil {
-		t.Fatalf("flush state: %v", err)
+	if flushErr := a.flush(); flushErr != nil {
+		t.Fatalf("flush state: %v", flushErr)
 	}
 	intent := writeIntent(t, dir, "A.md", "B.md", a.now())
 	moveFile(t, filepath.Join(folder, "A.md"), filepath.Join(folder, "B.md"))
 
 	// First sync: the assigned update pushes; the intent waits.
-	if _, err := a.Sync(ctx); err != nil {
-		t.Fatalf("sync update: %v", err)
+	if _, updateErr := a.Sync(ctx); updateErr != nil {
+		t.Fatalf("sync update: %v", updateErr)
 	}
 	if got, ok := ink.content(t, "A.md"); !ok || got != "two\n" {
 		t.Fatalf("server A after update = %q, %v", got, ok)
@@ -389,17 +389,17 @@ func TestMoveConflictKeepsTheLocalWordsAtTheDestination(t *testing.T) {
 	}
 	defer func() { _ = a.Close() }()
 	ctx := context.Background()
-	if _, err := a.Sync(ctx); err != nil {
-		t.Fatalf("first sync: %v", err)
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
 	}
 	// Another device edits A while this one renames it.
 	ink.push(t, sync.Op{Kind: sync.KindUpdate, Path: "A.md", BaseHash: sync.Hash("one\n"), Content: "theirs\n"})
 
 	writeIntent(t, dir, "A.md", "B.md", a.now())
 	moveFile(t, filepath.Join(folder, "A.md"), filepath.Join(folder, "B.md"))
-	rep, err := a.Sync(ctx)
-	if err != nil {
-		t.Fatalf("sync conflicted move: %v", err)
+	rep, conflictErr := a.Sync(ctx)
+	if conflictErr != nil {
+		t.Fatalf("sync conflicted move: %v", conflictErr)
 	}
 	if rep.Conflicts == 0 || len(a.state.Conflicts) == 0 {
 		t.Fatalf("expected a conflict notice, got %d / %v", rep.Conflicts, a.state.Conflicts)
