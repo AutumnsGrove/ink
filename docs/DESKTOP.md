@@ -5,7 +5,8 @@ long-term desktop replica and editor (S13, D15, D36); the current `InkySync` men
 `cmd/inkagent` mirror are the temporary sync bridge (D104) until the desktop app owns the folder itself.
 M0 reader and M1 shell parity landed 2026-12-26 (D108, D111); M2 Today + capture landed 2026-12-27
 (D112, D116); **the first M3 slice (the note editor) landed 2026-12-30** (D125, D126); **the links and
-backlinks slice landed 2026-12-30** (D129, D130).
+backlinks slice landed 2026-12-30** (D129, D130); **the note menu slice is mockup-approved 2027-01-01**
+(D137), not built yet.
 This file is the design brief for the desktop app: how it should look and feel, how it maps to the web
 UI, and the slow milestone path. `PLAN.md` still owns what and why; settled calls go to
 `docs/DECISIONS.md`.
@@ -17,12 +18,14 @@ the Inky Letters web app, not like a different product. The server vault stays c
 writer (D2); the desktop app works on the folder in front of it and syncs through the same contract as
 every other device.
 
-- **Now:** the reader with the M1 shell, the M2 Today + capture write path, and the first M3 slice (the
-  note editor: writing an existing note with atomic saves and conflict copies, `⌘N` New note in the
-  capture sheet, Today's Body card in place), sync state from the running Go agent, side-track PRs into
-  `main`.
-- **Next:** the rest of M3: note menu, search, quick switcher, graph, slip box, settings, history and
-  trash, then attachments.
+- **Now:** the reader with the M1 shell, the M2 Today + capture write path, and the M3 note editor and
+  links/backlinks (writing an existing note with atomic saves and conflict copies, `⌘N` New note in the
+  capture sheet, Today's Body card in place, clickable wikilinks, the Links footer and slide-over panel,
+  the `[[` picker), sync state from the running Go agent, side-track PRs into `main`.
+- **Next:** the note menu slice at full web parity (designed D137): the `⋯` menu with Rename in place
+  (moving the file and rewriting incoming basename links), Send to slip box, a slide-over History with
+  diff and restore, and Delete to the app's trash with an Undo toast; then the rest of M3 (search, quick
+  switcher, graph, the slip box screen, settings and trash) and attachments.
 - **Then:** M4 a Swift sync client held to the shared fixtures (the Go agent stays the sync engine
   until then) and one app with the menu-bar extra (D110).
 
@@ -216,6 +219,77 @@ The second M3 slice is links and backlinks, mockup-approved in `mockups/desktop-
   `resolve.go`) and pass the shared conformance fixture (`internal/vault/testdata/conformance.json`),
   including the `resolve` cases.
 
+### Note menu, slip box and history (M3 third slice, designed 2027-01-01, D137)
+
+The third M3 slice is the note menu at full web parity, mockup-approved in `mockups/desktop-note-menu.html`;
+not built yet.
+
+- **The menu:** an ellipsis button at the right of the note header, after the `Reading | Editing` pill,
+  opening a popover under it: Rename, Send to slip box (hidden when the note already carries the
+  `fleeting` tag), History, then Delete note in alert below a hairline.
+- **Rename in place:** the title in the header becomes the field, the path line below previews the new
+  file; Enter renames, Escape cancels. It keeps the web's D72 rules (`renameTarget`: folder kept, trimmed,
+  `.md` dropped, NFC, empty/dotted/slash/control/over-long refused, a fold-equal live note in the folder
+  refused) and moves the file on disk. Links that resolved to the old path are rewritten with a
+  byte-preserving Swift port of the server's move rewriting (`RewriteMovedLinksFrom`, D89–D91: basename
+  and path wikilinks, embeds, internal markdown links, and the moved note's own self-links), held to
+  shared conformance cases; a clash says `A note called <Title> already exists in this folder.`
+- **Send to slip box:** web parity (D75): the smallest frontmatter byte edit that adds `fleeting` to
+  `tags`, then the move to `Inbox/<Title>.md` when it is not there already; a name already taken in
+  Inbox refuses with a toast; the note stays open under its new path and a toast says `Sent to the slip
+  box`. The slip box screen itself is a later slice.
+- **Local moves reach the server as moves (the Go agent change):** a file rename on disk is not a server
+  `note.move` on its own — the agent's folder scan only sees a vanished path and an appeared one and
+  would queue delete + create, losing the note's history and turning a racing edit into a delete/create
+  conflict. So the desktop hands the move to the agent: before moving a file it writes one intent file in
+  the agent directory (`moves/<epochMillis>-<rand>.json` with `{"from", "to", "at"}`, atomic temp-file +
+  rename; the folder honours `INK_AGENT_DIR`), and removes it if the move fails. The agent
+  (`internal/agent`) consumes intents during its scan, in this order. **Collapse chains first:** while an
+  intent's `to` is not on disk and has no pending op, and another intent moves that path onward, it
+  follows the chain (`A` to `B` and `B` to `C` before a scan become `A` to `C`) and consumes the later
+  intent with it; the folder match below is then checked for the collapsed pair. **Then match the
+  folder:** an intent acts only once `from` is gone from disk and `to` is present; it waits while `from`
+  is still there and `to` is not, discards an intent that has not matched after 30 seconds (a crashed
+  move), and discards it as stale if `from` reappears while `to` exists. **Then settle pending ops:** an
+  unassigned update for `from` (an offline edit made before the rename) is dropped so the move can go:
+  its words stay in the local bytes at `to` and upload in the follow-up update after the move. A pending
+  update that already carries a mutation id is left to push first: the scan also drops this pass's
+  create for `to` and delete for `from`, so only the update uploads, the intent waits for the next scan,
+  and the move is queued on the post-update head. No assigned op is ever removed (D57's contiguous ids
+  hold); if this pass's create or delete already carries a mutation id (an interrupted push), the intent
+  is dropped and the pair finishes as delete + create. **Then convert:** the agent cancels the scan's
+  pending delete for `from` and create for `to`, queues one `note.move` (base = tracked head of `from`,
+  `to_path` set) at the end of the outbox so the other notes' rewritten-link updates upload first, moves
+  the mirror state entry to `to`, and deletes the intent. An intent for a note that was never synced (no
+  base head) is dropped and the create stands. The moved note's own self-link rewrite and the `fleeting`
+  tag are local bytes at `to`: when they differ from the server's move head, the agent queues one
+  follow-up update on `to` after the move. Pull skips this device's own log entries (it already applied
+  them), so the move log never replays over local bytes. A move that conflicts (stale, exists, deleted)
+  keeps the local words: the server copy stays or returns at `from`, the local bytes become a create at
+  `to` (or a conflict copy from the server), and a conflict notice is recorded. The desktop's local
+  rewriters mean an offline rename or slip-box move is right at once; when the server's move does its own
+  rewrite first the bytes match and no second version appears.
+- **Delete:** confirms once in a dialog (`Delete <Title>?` — it moves to the app's trash on this Mac and
+  can be undone right after), then moves the file out of the vault into the app's own trash folder
+  outside it (`~/Library/Application Support/place.grove.inky-letters/Trash/<path>`); the agent sees the
+  file leave and pushes the delete, so the server keeps its own tombstone. Undo puts the same bytes back
+  at the same path, and the local trash survives a quit; a desktop Trash screen is a later slice.
+- **Toast:** the web's inverted ink pill at the bottom centre of the window with the accent Undo; it
+  stays until the next notice or action (web parity), not on a timer.
+- **History:** a slide-over from the right, the same shape as the Links panel (one slide-over at a
+  time). Versions newest first with the web's exact row labels: `formatWhen` times (`Today 09:41`,
+  `Yesterday 18:02`, `Dec 2`, adding the year when it is another year), `versionKindLabel` kinds
+  (`Created`, `Edited`, `Restored`, `Moved`, `Deleted`, `Captured`), and `deviceLabel` devices (this
+  device's name, `Another device`, `Changed on disk`, `Imported`, `Renamed links`, `Reindexed`). The
+  head version says `This is the current version.` with no Restore action; selecting an older version
+  shows its line diff against the one before it (3-line context, `+2 −1 lines` summary) and
+  `Restore this version`, which arms the accent confirm banner (`Restore <when>?` / `This writes a new
+  version on top of today. Nothing is removed from history.`). Restore writes the chosen bytes to the
+  file through the same atomic writer, so the agent pushes it as an ordinary version on top. Versions
+  and contents come from the server named in the agent's `status.json` (`GET /api/versions/{path}`,
+  `GET /api/contents/{hash}`) over the tailnet; offline the panel shows the web's line (`History needs
+  a connection to your server. Your notes keep working offline.`).
+
 ### Detail column (right)
 
 - **Daily notes** (`Journal/YYYY/YYYY-MM-DD.md`) switch the detail pane to the Today screen (D116).
@@ -228,6 +302,8 @@ The second M3 slice is links and backlinks, mockup-approved in `mockups/desktop-
 - **Empty state**: quiet `doc.text` icon, `Choose a note to read`, and the mirror folder path in mono.
 - **Links and backlinks** (landed M3b, D129, D130): the hairline footer bar with the backlink count and
   chips, and a slide-over Links panel over the reading column; see the Links and backlinks section.
+- **Note menu** (designed M3c, D137): the `⋯` button at the right of the note header opens Rename, Send to
+  slip box, History and Delete note; History is a slide-over from the right over the reading column.
 
 ### Menus, shortcuts and native Mac behaviour
 
@@ -285,9 +361,9 @@ mark and sync state/controls), so sync status stays visible when the window is c
 | Switcher / Command palette / CommandList | `⌘K`, `⌘⇧P` | M3 |
 | SearchScreen (word + related by meaning) | `⌘⇧F` | M3 |
 | DailyScreen | `d` Today screen; any daily note opens it; Body edits in place | **landed** M2; Body **landed** M3a (D126) |
-| SlipBox | Inbox / fleeting notes flow | M3 |
+| SlipBox | Inbox / fleeting notes flow | **designed** send to slip box in M3c (D137); screen later |
 | GraphScreen | `g` graph (device graph layout) | M3 |
-| Links / backlinks + History / Trash | reading footer + slide-over Links panel, `[[` picker | links/backlinks **landed** M3b (D130); History/Trash later |
+| Links / backlinks + History / Trash | reading footer + slide-over Links panel, `[[` picker; slide-over History | links/backlinks **landed** M3b (D130); History **designed** M3c (D137); Trash later |
 | Conflict screen | conflict summary and resolution; agent keeps both | later |
 | Settings / Updates | Settings scene (`⌘,`) with mirror/device/storage | M3 |
 | Attachments (images/audio inline) | mirror attachments first (agent is notes-only) | M3, after editing lands |
@@ -316,7 +392,10 @@ mark and sync state/controls), so sync status stays visible when the window is c
   sheet with its folder chip and folder-row `+`, and the Today Body card writing in place; the note menu
   and the rest follow. **Second slice landed 2026-12-30 (D129, D130, `mockups/desktop-links.html`):**
   clickable wikilinks in Reading, the Links footer strip and slide-over panel, dangling link create and
-  the `[[` link picker in the editor.
+  the `[[` link picker in the editor. **Third slice designed 2027-01-01 (D137,
+  `mockups/desktop-note-menu.html`), not built yet:** the `⋯` note menu at full web parity — Rename in
+  place with incoming-link rewrite, Send to slip box, a slide-over History with diff and restore, and
+  Delete to the app's trash with an Undo toast.
 - **M4 — Swift sync client (decided):** replace the Go agent's sync role with a Swift sync client held to
   shared JSON sync fixtures with the TypeScript client (D36); the Go agent stays the sync engine until
   then. The desktop app absorbs the menu-bar extra, replacing `InkySync` as one app (D110).
@@ -366,6 +445,14 @@ Settled 2026-12-26 (Q&A round 38, D110):
   sync role.
 - **Menu bar:** the desktop app absorbs `InkySync`'s menu-bar extra (one app, window + menu bar extra).
 - **Xcode:** stay on Command Line Tools; install only when a real blocker shows up.
+
+Settled 2027-01-01 (Q&A round 56, D137), the note menu mockup:
+
+- **Menu button:** the `⋯` at the right of the note header, after the mode pill.
+- **Rename:** in place in the header, with the path line previewing the new file.
+- **Delete:** the file moves to the app's own trash folder outside the vault; Undo restores it from there.
+- **Toast:** stays until the next notice or action.
+- **History:** a slide-over panel from the right.
 
 Settled 2026-12-30 (Q&A round 54, D129), the links and backlinks mockup:
 
