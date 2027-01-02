@@ -320,5 +320,155 @@
       ],
       "want": ""
     }
+  ],
+  "rewrite": [
+    {
+      "name": "wikilinks, embeds and suffixes follow a basename rename",
+      "src": "Notes/A.md",
+      "old": "Notes/Old.md",
+      "new": "Notes/New.md",
+      "files": [
+        {
+          "path": "Notes/A.md",
+          "kind": "note"
+        },
+        {
+          "path": "Notes/Old.md",
+          "kind": "note"
+        }
+      ],
+      "content": "Body [[Old]] and [[Old|shown]] and [[Old#Head|shown]] and ![[Old|300]].\nCase folds [[old]] and [[OLD.md]]; not ours [[Older]], [[Folder/Old]].\n",
+      "want": "Body [[New]] and [[New|shown]] and [[New#Head|shown]] and ![[New|300]].\nCase folds [[New]] and [[New.md]]; not ours [[Older]], [[Folder/Old]].\n"
+    },
+    {
+      "name": "path wikilinks and markdown links rewrite to the new path",
+      "src": "Notes/A.md",
+      "old": "Notes/Old.md",
+      "new": "Inbox/New.md",
+      "files": [
+        {
+          "path": "Notes/A.md",
+          "kind": "note"
+        },
+        {
+          "path": "Notes/Old.md",
+          "kind": "note"
+        }
+      ],
+      "content": "Path [[Notes/Old]] and [[Notes/Old|alias]] and embed ![[Notes/Old]].\nMarkdown [one](Notes/Old.md), [two](Notes/Old \"t\"), and [dangling](Notes/Missing.md).\n",
+      "want": "Path [[Inbox/New]] and [[Inbox/New|alias]] and embed ![[Inbox/New]].\nMarkdown [one](Inbox/New.md), [two](Inbox/New \"t\"), and [dangling](Notes/Missing.md).\n"
+    },
+    {
+      "name": "markdown links with spaces and escapes keep their style",
+      "src": "Notes/A.md",
+      "old": "Notes/My Note.md",
+      "new": "Notes/New Note.md",
+      "files": [
+        {
+          "path": "Notes/A.md",
+          "kind": "note"
+        },
+        {
+          "path": "Notes/My Note.md",
+          "kind": "note"
+        }
+      ],
+      "content": "Bare [a](Notes/My%20Note.md) and angle [b](<Notes/My Note.md>) and titled [c](Notes/My%20Note.md \"T\").\n",
+      "want": "Bare [a](Notes/New%20Note.md) and angle [b](<Notes/New Note.md>) and titled [c](Notes/New%20Note.md \"T\").\n"
+    },
+    {
+      "name": "the moved note's own self links follow it",
+      "src": "Notes/Old.md",
+      "post_src": "Inbox/New.md",
+      "old": "Notes/Old.md",
+      "new": "Inbox/New.md",
+      "files": [
+        {
+          "path": "Notes/Old.md",
+          "kind": "note"
+        }
+      ],
+      "content": "Self [[Old]] and path [[Notes/Old]].\n",
+      "want": "Self [[New]] and path [[Inbox/New]].\n"
+    },
+    {
+      "name": "a replacement that would resolve elsewhere is left as written",
+      "src": "Notes/A.md",
+      "old": "Notes/Old.md",
+      "new": "Inbox/New.md",
+      "files": [
+        {
+          "path": "Notes/A.md",
+          "kind": "note"
+        },
+        {
+          "path": "Notes/Old.md",
+          "kind": "note"
+        },
+        {
+          "path": "Notes/New.md",
+          "kind": "note"
+        }
+      ],
+      "content": "Still [[Old]] here.\n",
+      "want": "Still [[Old]] here.\n"
+    },
+    {
+      "name": "an alias link that still resolves is left alone",
+      "src": "Notes/A.md",
+      "old": "Notes/Old.md",
+      "new": "Notes/New.md",
+      "files": [
+        {
+          "path": "Notes/A.md",
+          "kind": "note"
+        },
+        {
+          "path": "Notes/Old.md",
+          "kind": "note",
+          "aliases": [
+            "Calm"
+          ]
+        }
+      ],
+      "content": "See [[Calm]] and [[Old]].\n",
+      "want": "See [[Calm]] and [[New]].\n"
+    },
+    {
+      "name": "frontmatter, code fences and inline code are never rewritten",
+      "src": "Notes/A.md",
+      "old": "Notes/Old.md",
+      "new": "Notes/New.md",
+      "files": [
+        {
+          "path": "Notes/A.md",
+          "kind": "note"
+        },
+        {
+          "path": "Notes/Old.md",
+          "kind": "note"
+        }
+      ],
+      "content": "---\ntitle: Old\nrelated: \"[[Old]]\"\n---\nBody [[Old]] and `[[Old]]` inline.\n```md\n[[Old]]\n```\n~~~\n[[Old]]\n~~~\nAfter [[Old]].\n",
+      "want": "---\ntitle: Old\nrelated: \"[[Old]]\"\n---\nBody [[New]] and `[[Old]]` inline.\n```md\n[[Old]]\n```\n~~~\n[[Old]]\n~~~\nAfter [[New]].\n"
+    },
+    {
+      "name": "CRLF and spacing are preserved byte for byte",
+      "src": "Notes/A.md",
+      "old": "Notes/Old.md",
+      "new": "Notes/New.md",
+      "files": [
+        {
+          "path": "Notes/A.md",
+          "kind": "note"
+        },
+        {
+          "path": "Notes/Old.md",
+          "kind": "note"
+        }
+      ],
+      "content": "Before  \r\n[[  Old  |shown]]\r\nAfter [[Old]] tail",
+      "want": "Before  \r\n[[  New  |shown]]\r\nAfter [[New]] tail"
+    }
   ]
 }

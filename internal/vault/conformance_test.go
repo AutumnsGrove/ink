@@ -29,6 +29,20 @@ type conformanceFixture struct {
 		} `json:"files"`
 		Want string `json:"want"`
 	} `json:"resolve"`
+	Rewrite []struct {
+		Name    string `json:"name"`
+		Src     string `json:"src"`
+		PostSrc string `json:"post_src"`
+		Old     string `json:"old"`
+		New     string `json:"new"`
+		Files   []struct {
+			Path    string   `json:"path"`
+			Kind    string   `json:"kind"`
+			Aliases []string `json:"aliases"`
+		} `json:"files"`
+		Content string `json:"content"`
+		Want    string `json:"want"`
+	} `json:"rewrite"`
 }
 
 // TestSharedConformance pins the Go parser and resolver to internal/vault/testdata/conformance.json,
@@ -74,6 +88,36 @@ func TestSharedConformance(t *testing.T) {
 		}
 		if got := ResolveLink(c.Src, c.Raw, files); got != c.Want {
 			t.Errorf("%s: ResolveLink = %q, want %q", c.Name, got, c.Want)
+		}
+	}
+	for _, c := range fx.Rewrite {
+		preTargets := make([]FileTarget, len(c.Files))
+		for i, f := range c.Files {
+			kind := f.Kind
+			if kind == "" {
+				kind = "note"
+			}
+			preTargets[i] = FileTarget{Path: f.Path, Kind: kind, Aliases: f.Aliases}
+		}
+		postTargets := make([]FileTarget, 0, len(preTargets))
+		for _, t := range preTargets {
+			switch t.Path {
+			case c.Old:
+				t.Path = c.New
+			case c.New:
+				continue
+			}
+			postTargets = append(postTargets, t)
+		}
+		pre := NewLinkResolver(preTargets)
+		post := NewLinkResolver(postTargets)
+		postSrc := c.PostSrc
+		if postSrc == "" {
+			postSrc = c.Src
+		}
+		got := RewriteMovedLinksFrom(c.Content, c.Src, postSrc, c.Old, c.New, pre, post)
+		if got != c.Want {
+			t.Errorf("%s: RewriteMovedLinksFrom =\n%q\nwant\n%q", c.Name, got, c.Want)
 		}
 	}
 }

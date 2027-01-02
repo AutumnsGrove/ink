@@ -22,6 +22,20 @@ public enum NoteRecents {
         return Array(([NoteRecent(path: path, at: at)] + rest).prefix(limit))
     }
 
+    /// Keeps a renamed or moved note's place in history under its new path (web parity, D94).
+    public static func rename(_ list: [NoteRecent], from: String, to: String) -> [NoteRecent] {
+        guard from != to else { return list }
+        var seen = Set<String>()
+        var out: [NoteRecent] = []
+        for item in list {
+            let path = item.path == from ? to : item.path
+            if seen.insert(path).inserted {
+                out.append(NoteRecent(path: path, at: item.at))
+            }
+        }
+        return Array(out.prefix(kept))
+    }
+
     /// Recents that still name a live note (tombstoned, renamed-away and `_ink/` paths drop out).
     public static func live(_ list: [NoteRecent], notes: [NoteSummary]) -> [NoteRecent] {
         let livePaths = Set(notes.map(\.path).filter { !$0.hasPrefix("_ink/") })
