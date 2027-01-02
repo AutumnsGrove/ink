@@ -99,6 +99,7 @@ type PendingOp struct {
 	MutationID int64  `json:"mutation_id,omitempty"`
 	Kind       string `json:"kind"`
 	Path       string `json:"path"`
+	ToPath     string `json:"to_path,omitempty"`
 	BaseHash   string `json:"base_hash,omitempty"`
 	Content    string `json:"content,omitempty"`
 	LocalHash  string `json:"local_hash,omitempty"`

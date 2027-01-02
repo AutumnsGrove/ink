@@ -331,6 +331,7 @@ func (a *Agent) pushPending(ctx context.Context, rep *Report) error {
 				MutationID: op.MutationID,
 				Kind:       op.Kind,
 				Path:       op.Path,
+				ToPath:     op.ToPath,
 				BaseHash:   op.BaseHash,
 				Content:    op.Content,
 			}
@@ -432,6 +433,39 @@ func (a *Agent) applyPushOK(op PendingOp, res sync.Result) {
 	switch op.Kind {
 	case sync.KindDelete:
 		delete(a.state.Files, op.Path)
+	case sync.KindMove:
+		// The note now lives at ToPath under the server's move head (which includes the server's own
+		// self-link rewrite). When the local bytes still differ (the desktop's self-link rewrite or
+		// the fleeting tag), queue one follow-up update on the destination so nothing local is lost.
+		delete(a.state.Files, op.Path)
+		head := res.HeadHash
+		local := op.LocalHash
+		if local == "" {
+			local = head
+		}
+		if head == "" {
+			head = local
+		}
+		to := op.ToPath
+		if to == "" {
+			to = res.ToPath
+		}
+		a.state.Files[to] = FileState{HeadHash: head, LocalHash: local}
+		delete(a.state.Skipped, op.Path)
+		delete(a.state.Skipped, to)
+		if head != "" && local != "" && head != local {
+			if content, exists, err := a.readNote(to); err == nil && exists && sync.Hash(content) == local {
+				a.state.Outbox = append(a.state.Outbox, PendingOp{
+					Kind:      sync.KindUpdate,
+					Path:      to,
+					BaseHash:  head,
+					Content:   content,
+					LocalHash: local,
+				})
+			}
+		}
+		a.touch()
+		return
 	case sync.KindCreate, sync.KindUpdate, sync.KindAppend:
 		head := res.HeadHash
 		local := op.LocalHash

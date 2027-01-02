@@ -220,6 +220,11 @@ func (a *Agent) scanLocal() error {
 		a.touch()
 		changed = true
 	}
+	if applied, intentErr := a.applyMoveIntents(present); intentErr != nil {
+		return intentErr
+	} else if applied {
+		changed = true
+	}
 	if changed {
 		return a.flush()
 	}
@@ -452,6 +457,10 @@ func (a *Agent) handleConflict(ctx context.Context, idx int, res sync.Result, re
 		return nil
 	}
 
+	if op.Kind == sync.KindMove {
+		return a.handleMoveConflict(op, res, serverContent, rep)
+	}
+
 	localWords := op.Content
 	if existing, exists, err := a.readNote(op.Path); err != nil {
 		return err
@@ -493,6 +502,57 @@ func (a *Agent) handleConflict(ctx context.Context, idx int, res sync.Result, re
 	if removeIdx >= 0 {
 		a.removeOutboxAt(removeIdx)
 	}
+	return nil
+}
+
+// handleMoveConflict keeps every word when a queued move is refused by the server (stale, exists or
+// deleted): the server's copy stays or returns at the source, the local bytes stay at the destination as
+// a new note (a create that the server may in turn keep as a conflict copy), and a notice is recorded.
+func (a *Agent) handleMoveConflict(op PendingOp, res sync.Result, serverContent string, rep *Report) error {
+	if i := a.outboxIndex(op.MutationID); i >= 0 {
+		a.removeOutboxAt(i)
+	}
+	to := op.ToPath
+	if to == "" {
+		to = res.ToPath
+	}
+	localContent, exists, err := a.readNote(to)
+	if err != nil {
+		return err
+	}
+	if !res.HeadDeleted {
+		if err := a.writeNote(op.Path, serverContent); err != nil {
+			return err
+		}
+		a.state.Files[op.Path] = FileState{HeadHash: res.HeadHash, LocalHash: sync.Hash(serverContent)}
+	} else {
+		delete(a.state.Files, op.Path)
+	}
+	if exists {
+		if idx := a.pendingIndexForPath(to); idx >= 0 {
+			a.removeOutboxAt(idx)
+		}
+		localHash := sync.Hash(localContent)
+		a.state.Outbox = append(a.state.Outbox, PendingOp{
+			Kind:      sync.KindCreate,
+			Path:      to,
+			Content:   localContent,
+			LocalHash: localHash,
+		})
+		a.state.Files[to] = FileState{LocalHash: localHash}
+	}
+	message := "Moved locally but the note changed on the server: kept your copy"
+	if res.HeadDeleted {
+		message = "Moved locally but deleted on the server: kept your copy"
+	}
+	a.addConflict(ConflictNotice{
+		Path:    op.Path,
+		Kind:    op.Kind,
+		Reason:  res.Reason,
+		Message: message,
+		At:      a.now().UnixMilli(),
+	})
+	rep.Conflicts++
 	return nil
 }
 
@@ -595,6 +655,11 @@ func (a *Agent) applyLogEntry(e sync.LogEntry, bodies map[string]string, busy ma
 	if !noteLog(e) {
 		return nil
 	}
+	// This device's own ops are already applied locally and recorded in state; replaying a move's
+	// intermediate head over local bytes (a self-link rewrite or a tag edit) would lose them (D137).
+	if a.state.DeviceID != "" && e.Device == a.state.DeviceID {
+		return nil
+	}
 	switch e.Kind {
 	case sync.LogDelete:
 		if busy[e.Path] {
@@ -674,6 +739,9 @@ func (a *Agent) pull(ctx context.Context, rep *Report) error {
 		need := map[string]bool{}
 		for _, e := range page.Ops {
 			if !noteLog(e) || e.Kind == sync.LogDelete || e.HeadHash == "" {
+				continue
+			}
+			if a.state.DeviceID != "" && e.Device == a.state.DeviceID {
 				continue
 			}
 			if e.Kind == sync.LogMove && (e.FromPath == "" || busy[e.FromPath]) {
