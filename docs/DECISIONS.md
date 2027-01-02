@@ -2838,23 +2838,26 @@ with synthetic notes (D31, D110). The third M3 slice is the desktop note menu at
 - **Local moves reach the server as moves:** the agent does not detect a local rename by itself (its scan
   queues delete + create), so the desktop hands it a move intent. Before moving a file the app writes
   `moves/<epochMillis>-<rand>.json` (`{"from", "to", "at"}`) in the agent directory (`INK_AGENT_DIR`),
-  and removes it if the move fails. The Go agent (`internal/agent`) consumes intents during its scan
-  only once the folder matches (`from` gone, `to` present): it waits while the file has not moved yet,
-  discards an intent that has not matched after 30 seconds (a crashed move), and discards it as stale if
-  `from` reappears while `to` exists. A pending unassigned update for `from` is dropped so the move can
-  go (its words stay in the local bytes at `to` and upload in the follow-up update after the move); a
-  pending update that already carries a mutation id pushes first and the intent waits for the next scan,
-  so the move is based on the post-update head and no assigned op is removed (D57 ids hold).
-  The agent then cancels the scan's delete for `from` and create for `to`, queues one `note.move`
-  (base = tracked head of `from`, `to_path` set) at the end of the outbox so the other notes'
-  rewritten-link updates upload first, moves the mirror state entry to `to`, and deletes the intent. If
-  the scan's create/delete already carry mutation ids (an interrupted push), the intent is dropped and
-  the pair finishes as delete + create. Chained intents collapse (`A`→`B`→`C` becomes `A`→`C`); an intent
-  for a never-synced note is dropped and the create stands. The moved note's own self-link rewrite and
-  the `fleeting` tag are local bytes at `to`: when they differ from the server's move head, the agent
-  queues one follow-up update on `to` after the move. Pull skips this device's own log entries so a move
-  never replays over local bytes. A conflicting move keeps the local words (server copy at/from the
-  source, local bytes as a create at `to` or a server conflict copy) and records a notice.
+  and removes it if the move fails. The Go agent (`internal/agent`) consumes intents during its scan in
+  order. First it collapses chains: while an intent's `to` is not on disk and has no pending op and
+  another intent moves that path onward, it follows the chain (`A`→`B` and `B`→`C` become `A`→`C`) and
+  consumes the later intent with it. Then it matches the folder: an intent acts only once `from` is gone
+  and `to` is present; it waits while `from` is still there, discards an intent unmatched after 30
+  seconds (a crashed move), and discards it as stale if `from` reappears beside `to`. Then pending ops:
+  an unassigned update for `from` is dropped so the move can go (its words stay in the local bytes at
+  `to` and upload in the follow-up update after the move); an update that already carries a mutation id
+  pushes first — the scan drops this pass's create for `to` and delete for `from` so only the update
+  uploads, and the intent waits for the next scan so the move is based on the post-update head. No
+  assigned op is ever removed (D57 ids hold); if this pass's create/delete already carries a mutation id
+  (an interrupted push), the intent is dropped and the pair finishes as delete + create. Then it
+  converts: cancels the scan's delete for `from` and create for `to`, queues one `note.move` (base =
+  tracked head of `from`, `to_path` set) at the end of the outbox so the other notes' rewritten-link
+  updates upload first, moves the mirror state entry to `to`, and deletes the intent. An intent for a
+  never-synced note is dropped and the create stands. The moved note's own self-link rewrite and the
+  `fleeting` tag are local bytes at `to`: when they differ from the server's move head, the agent queues
+  one follow-up update on `to` after the move. Pull skips this device's own log entries so a move never
+  replays over local bytes. A conflicting move keeps the local words (server copy at/from the source,
+  local bytes as a create at `to` or a server conflict copy) and records a notice.
 - **Delete:** confirms once in a dialog (`Delete <Title>?` — it moves to the app's trash on this Mac and
   can be undone right after), then moves the file out of the vault into the app's own trash folder
   outside it (`~/Library/Application Support/place.grove.inky-letters/Trash/<path>`); the agent sees the
