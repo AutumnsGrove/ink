@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -571,5 +572,64 @@ func TestRemoteMoveThenUpdateInOnePageAppliesOnlyTheNewest(t *testing.T) {
 	}
 	if got := readFile(t, filepath.Join(folder, "B.md")); got != "two\n" {
 		t.Fatalf("destination B = %q, want the newest entry's body", got)
+	}
+}
+
+func TestMoveSelfRewriteDoesNotCrossAPageBoundaryOverLocalBytes(t *testing.T) {
+	ink := newTestInk(t, "epoch-one")
+	// 198 incoming links make the server's move transaction exactly 200 log entries (move + 198
+	// rewrites + the rename-attributed self-rewrite): one full pull page. This device's own follow-up
+	// update is entry 201, on the next page.
+	seed := []sync.Op{{Kind: sync.KindCreate, Path: "Notes/Old.md", Content: "Self [[Old]].\n"}}
+	for i := 0; i < 198; i++ {
+		seed = append(seed, sync.Op{
+			Kind:    sync.KindCreate,
+			Path:    fmt.Sprintf("Links/%03d.md", i),
+			Content: fmt.Sprintf("See [[Old]] %d.\n", i),
+		})
+	}
+	ink.push(t, seed...)
+	folder := filepath.Join(t.TempDir(), "InkVault")
+	dir := t.TempDir()
+	a, err := New(testConfig(ink.srv.URL, folder), dir)
+	if err != nil {
+		t.Fatalf("new agent: %v", err)
+	}
+	defer func() { _ = a.Close() }()
+	ctx := context.Background()
+	if _, firstErr := a.Sync(ctx); firstErr != nil {
+		t.Fatalf("first sync: %v", firstErr)
+	}
+
+	// The desktop rewrites every incoming link, adds the tag and self-rewrite, and moves the note.
+	local := "---\ntags:\n  - fleeting\n---\n\nSelf [[New]].\n"
+	writeIntent(t, dir, "Notes/Old.md", "Notes/New.md", a.now())
+	for i := 0; i < 198; i++ {
+		writeFile(t, filepath.Join(folder, fmt.Sprintf("Links/%03d.md", i)), fmt.Sprintf("See [[New]] %d.\n", i))
+	}
+	moveFile(t, filepath.Join(folder, "Notes/Old.md"), filepath.Join(folder, "Notes/New.md"))
+	writeFile(t, filepath.Join(folder, "Notes/New.md"), local)
+
+	if _, moveErr := a.Sync(ctx); moveErr != nil {
+		t.Fatalf("sync big move: %v", moveErr)
+	}
+	if got, ok := ink.content(t, "Notes/New.md"); !ok || got != local {
+		t.Fatalf("server new note = %q, %v; want the local bytes", got, ok)
+	}
+	if got := readFile(t, filepath.Join(folder, "Notes/New.md")); got != local {
+		t.Fatalf("local note after two-page pull = %q; the cross-page self-rewrite overwrote the tag", got)
+	}
+	if got := a.state.Files["Notes/New.md"].HeadHash; got != sync.Hash(local) {
+		t.Fatalf("tracked head = %q, want the follow-up update's head %q", got, sync.Hash(local))
+	}
+	rep, againErr := a.Sync(ctx)
+	if againErr != nil {
+		t.Fatalf("second sync: %v", againErr)
+	}
+	if rep.Pushed != 0 || rep.Conflicts != 0 {
+		t.Fatalf("second sync pushed %d, conflicts %d", rep.Pushed, rep.Conflicts)
+	}
+	if got := readFile(t, filepath.Join(folder, "Notes/New.md")); got != local {
+		t.Fatalf("local note after second sync = %q", got)
 	}
 }

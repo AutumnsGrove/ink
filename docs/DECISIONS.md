@@ -2958,6 +2958,14 @@ Settled 2027-01-02 from pi-review on PR #89 (four blocking findings, each with a
 - **Tests:** Swift `test.sh` passes 146 tests in 31 suites (new rename apply/rollback and restore-copy
   cases); Go agent tests add a move with self-rewrite and tag edit (server rename entry + follow-up),
   an existing-destination move conflict, and a remote move + update in one page.
+- **Cross-page pull coalescing (second review round on #89):** per-page newest-entry coalescing was not
+  enough — a move with 198 incoming links fills one 200-entry page with move + rewrites + the
+  `rename`-attributed self-rewrite, and this device's own follow-up update lands on page 2. `FileState`
+  now carries `head_seq` (the log seq of the head this device last applied or pushed; `applyPushOK` sets
+  it from the push result, `applyNoteBody` from the pulled entry). Pull skips any entry older than the
+  tracked head before applying or fetching its body, so a superseded self-rewrite can never overwrite
+  local move bytes across a page boundary. Regression test: a 198-incoming-link move, tag + self-rewrite,
+  two-page pull, local bytes and state intact.
 - **Guard seeds lookup:** the `guard` CI job failed with 141 when `FuzzParse` matched two packages
   (`internal/literature` and `internal/vault`): `scripts/guard.sh` used `git grep ... | head -1` under
   `set -o pipefail`, and `head` closing early signalled SIGPIPE. The lookup now drains with `sed -n '1p'`.

@@ -241,7 +241,7 @@ func (a *Agent) applyMoveIntents(present map[string]localEntry) (bool, error) {
 		delete(a.state.Files, from)
 		delete(a.state.Skipped, from)
 		delete(a.state.Skipped, to)
-		a.state.Files[to] = FileState{HeadHash: fsState.HeadHash, LocalHash: localHash}
+		a.state.Files[to] = FileState{HeadHash: fsState.HeadHash, LocalHash: localHash, HeadSeq: fsState.HeadSeq}
 		a.removeMoveIntent(it)
 		for _, j := range chain {
 			consumed[j] = true

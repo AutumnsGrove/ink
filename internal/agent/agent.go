@@ -450,7 +450,7 @@ func (a *Agent) applyPushOK(op PendingOp, res sync.Result) {
 		if to == "" {
 			to = res.ToPath
 		}
-		a.state.Files[to] = FileState{HeadHash: head, LocalHash: local}
+		a.state.Files[to] = FileState{HeadHash: head, LocalHash: local, HeadSeq: res.Seq}
 		delete(a.state.Skipped, op.Path)
 		delete(a.state.Skipped, to)
 		if head != "" && local != "" && head != local {
@@ -475,7 +475,7 @@ func (a *Agent) applyPushOK(op PendingOp, res sync.Result) {
 		if local == "" {
 			local = sync.Hash(op.Content)
 		}
-		a.state.Files[op.Path] = FileState{HeadHash: head, LocalHash: local}
+		a.state.Files[op.Path] = FileState{HeadHash: head, LocalHash: local, HeadSeq: res.Seq}
 	default:
 		delete(a.state.Files, op.Path)
 	}
