@@ -140,7 +140,7 @@ public enum NoteRename {
     }
 
     /// The note's folder: the path without its last segment, "" for a root note.
-    static func folderOf(_ path: String) -> String {
+    public static func folderOf(_ path: String) -> String {
         if let slash = path.lastIndex(of: "/") { return String(path[..<slash]) }
         return ""
     }
