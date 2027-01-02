@@ -2841,9 +2841,10 @@ with synthetic notes (D31, D110). The third M3 slice is the desktop note menu at
   and removes it if the move fails. The Go agent (`internal/agent`) consumes intents during its scan
   only once the folder matches (`from` gone, `to` present): it waits while the file has not moved yet,
   discards an intent that has not matched after 30 seconds (a crashed move), and discards it as stale if
-  `from` reappears while `to` exists. A pending unassigned update for `from` is folded into the move and
-  dropped; a pending update that already carries a mutation id pushes first and the intent waits for the
-  next scan, so the move is based on the post-update head and no assigned op is removed (D57 ids hold).
+  `from` reappears while `to` exists. A pending unassigned update for `from` is dropped so the move can
+  go (its words stay in the local bytes at `to` and upload in the follow-up update after the move); a
+  pending update that already carries a mutation id pushes first and the intent waits for the next scan,
+  so the move is based on the post-update head and no assigned op is removed (D57 ids hold).
   The agent then cancels the scan's delete for `from` and create for `to`, queues one `note.move`
   (base = tracked head of `from`, `to_path` set) at the end of the outbox so the other notes'
   rewritten-link updates upload first, moves the mirror state entry to `to`, and deletes the intent. If
